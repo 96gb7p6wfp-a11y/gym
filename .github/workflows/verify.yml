@@ -25,3 +25,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+        env:
+          NODE_OPTIONS: >-
+            --test-reporter=spec --test-reporter-destination=stdout
+            --test-reporter=./scripts/require-executed-tests.mjs --test-reporter-destination=stderr
