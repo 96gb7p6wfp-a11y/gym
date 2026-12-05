@@ -105,11 +105,11 @@ test('native share contains the full backup and asks the user to verify the file
   const data = await settings(page);
   const expected = await backup(page);
   await data.getByRole('button', { name: 'Save to Files / share', exact: true }).click();
+  await expect(data.getByRole('status')).toContainText('Confirm the backup was saved');
   const shared = JSON.parse(await page.evaluate(() => (window as any).__sharedBackup));
   expect(shared.app).toBe('Setline');
   expect(shared.version).toBe(1);
   expect(shared.data).toEqual(expected.data);
-  await expect(data.getByRole('status')).toContainText('Confirm the backup was saved');
 });
 
 test('unsupported file sharing provides download fallback and preserves records', async ({ page }) => {

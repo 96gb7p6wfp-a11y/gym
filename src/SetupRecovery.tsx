@@ -1,5 +1,6 @@
+import { readBackupFile } from './backup-size';
 import { useEffect, useRef, useState } from 'react';
-import { applySetupRecovery, cancelSetupRecovery, MAX_BACKUP_BYTES, previewSetupRecovery, type SetupRecoveryPreview } from './storage';
+import { applySetupRecovery, cancelSetupRecovery, previewSetupRecovery, type SetupRecoveryPreview } from './storage';
 import type { SetupRecoveryScope } from './setup-recovery';
 import './setup-recovery.css';
 
@@ -62,8 +63,7 @@ export function SetupRecovery({ beforeExport, onReplace, activeWorkout = false, 
           if (!chosen) return;
           setPreview(null); setFile(null);
           void action(async () => {
-            if (chosen.size > MAX_BACKUP_BYTES) throw new Error('Choose a backup smaller than 10 MB.');
-            const text = await chosen.text();
+            const text = await readBackupFile(chosen);
             const reviewed = previewSetupRecovery(text, scope);
             setFile({ name: chosen.name, text }); setPreview(reviewed);
           });
