@@ -7,7 +7,7 @@ export type PreWorkoutFeeling = 'normal' | 'tired' | 'poor';
 /** Workout dose and the answer about feeling fit are independent. Continuing
  * the original after "Not quite" must not become a positive readiness report.
  */
-export type PreWorkoutDecision = 'original' | 'lighter' | 'recovery' | 'rest';
+export type PreWorkoutDecision = 'scheduled' | 'original' | 'lighter' | 'recovery' | 'rest';
 export interface PreWorkoutChoice {
   fit: boolean;
   decision: PreWorkoutDecision;

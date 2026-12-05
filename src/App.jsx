@@ -871,14 +871,19 @@ function GymApp({
     const feeling = decision === 'lighter' ? 'tired' : decision === 'recovery' ? 'poor' : fit ? 'normal' : null;
     const candidate = profileForPlanDate(context.date, sourceProfile) !== sourceProfile ? sourceProfile
       : withPreWorkoutReadiness(sourceProfile, context.date, feeling);
-    const resolved = preWorkoutOriginal(context, sourceProfile);
+    // Confirm the same executable dose used by Preview. Returning to the
+    // unadjusted original requires a separate, explicit training decision.
+    const resolved = decision === 'original' ? preWorkoutOriginal(context, sourceProfile)
+      : workoutForDate(context.date, context.slot, false, sourceProfile);
     let plan = decision === 'recovery' ? preWorkoutRecovery(resolved.plan)
-      : decision === 'lighter' ? ['9', '13.1', '8.1'].includes(resolved.plan.programRevision)
+      : decision === 'lighter' && resolved.readiness !== 'yellow' && resolved.readiness !== 'red' ? ['9', '13.1', '8.1'].includes(resolved.plan.programRevision)
         ? applyMasterReadiness(resolved.plan, 'yellow') : reduceUnprogrammedWorkout(resolved.plan) : resolved.plan;
     if (decision === 'lighter' && plan.kind === 'strength' && !/^(?:modified|lighter)/i.test(plan.name)) {
       plan = { ...plan, name: `Lighter — ${plan.name}`.slice(0, 80) };
     }
-    return { candidate, context: { ...resolved, plan, readiness: feeling ? preWorkoutReadinessStatus(feeling) : undefined,
+    return { candidate, context: { ...resolved, plan, reference: resolved.reference ?? resolved.plan,
+      transient: decision === 'lighter' || decision === 'recovery' || resolved.readiness === 'yellow' || resolved.readiness === 'red',
+      readiness: feeling ? preWorkoutReadinessStatus(feeling) : undefined,
       guidanceAtPreparation: effectiveTrainingGuidance(sourceProfile) } };
   }
   function preWorkoutRecommendation(decision) {
@@ -891,9 +896,11 @@ function GymApp({
         : decision === 'original' ? 'Saved exercise targets, subject to your current medical guidance. This choice does not report that you feel recovered.' : undefined };
   }
   function preWorkoutReference() {
-    const { reference } = preWorkoutOriginal(preWorkoutContext);
+    const { reference, plan: eligibleOriginal } = preWorkoutOriginal(preWorkoutContext);
+    const scheduled = workoutForDate(preWorkoutContext.date, preWorkoutContext.slot).plan;
     const working = reference.exercises.filter(exercise => !exercise.optionalWork);
-    return { name: reference.name, exercises: working.length, sets: working.reduce((sum, exercise) => sum + exercise.sets, 0) };
+    return { name: reference.name, exercises: working.length, sets: working.reduce((sum, exercise) => sum + exercise.sets, 0),
+      differsFromScheduled: scheduled.kind !== eligibleOriginal.kind || compareWorkoutPrescriptions(scheduled, eligibleOriginal).length > 0 };
   }
   async function confirmPreWorkout({ fit, decision, warmedUp }) {
     if (!preWorkoutContext || checkingWorkoutRef.current || !loaded || loadError || profileSaving
@@ -906,7 +913,7 @@ function GymApp({
       if (context.date === today && candidate !== profileRef.current
         && !(await saveProfile(candidate, { notify: false }))) return false;
       const result = await beginWorkoutPreparation({ ...context,
-        transient: decision !== 'original' || context.date !== today || !!(context.draft && context.draft.customized !== false) }, warmedUp);
+        transient: context.transient || context.date !== today || !!(context.draft && context.draft.customized !== false) }, warmedUp);
       if (result) setPreWorkoutContext(null);
       return result;
     } finally { checkingWorkoutRef.current = false; }

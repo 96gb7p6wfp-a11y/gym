@@ -171,7 +171,12 @@ test('week four previews its reduced work, while an original start preserves ful
   await day(page, 'Wed'); await expect(page.locator('.master-day-note')).toContainText('Week 4 · Deload');
   await readiness(page, 'Green', '2026-11-11');
   await page.getByRole('button', { name: 'Start workout', exact: true }).click();
-  await finishWarmup(page);
+  const gate = page.getByRole('dialog', { name: 'Ready to Train?' });
+  await gate.getByRole('button', { name: 'Yes — fit to train' }).click();
+  await gate.getByRole('button', { name: 'Use original workout' }).click();
+  await gate.getByRole('button', { name: 'Yes — already warmed up' }).click();
+  await gate.getByRole('button', { name: 'Start workout', exact: true }).click();
+  await expect.poll(async () => (await read(page)).sessions[0]?.session.status).toBe('active');
   const active = (await read(page)).sessions[0].session;
   expect(active.exercises.some((exercise: { name: string }) => /Approach Jump/.test(exercise.name))).toBe(false);
   const hack = active.exercises.find((exercise: { name: string }) => exercise.name === 'Hack Squat');

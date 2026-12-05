@@ -17,7 +17,7 @@ export function PreWorkoutCheck({ date, name, disabled = false, guidanceLimited 
   date: string; name: string; disabled?: boolean; guidanceLimited?: boolean;
   onOpenChange: (open: boolean) => void;
   onReviewGuidance?: () => void;
-  originalReference?: Pick<PreWorkoutRecommendation, 'name' | 'exercises' | 'sets'>;
+  originalReference?: Pick<PreWorkoutRecommendation, 'name' | 'exercises' | 'sets'> & { differsFromScheduled: boolean };
   recommendation: (decision: Exclude<PreWorkoutDecision, 'rest'>) => PreWorkoutRecommendation;
   onContinue: (choice: PreWorkoutChoice) => Promise<boolean>;
 }) {
@@ -49,10 +49,14 @@ export function PreWorkoutCheck({ date, name, disabled = false, guidanceLimited 
       <p className="pre-workout__date">{new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}</p>
       <fieldset className="pre-workout__question"><legend>Feeling fit to train?</legend>
         <div role="group" aria-label="Feeling fit to train?">
-          <button type="button" disabled={locked} aria-label="Yes — fit to train" aria-pressed={fit === true} onClick={() => { setFit(true); setDecision('original'); setError(''); }}><span>Yes</span>{fit === true && <Check size={17} aria-hidden="true" />}</button>
+          <button type="button" disabled={locked} aria-label="Yes — fit to train" aria-pressed={fit === true} onClick={() => { setFit(true); setDecision('scheduled'); setError(''); }}><span>Yes</span>{fit === true && <Check size={17} aria-hidden="true" />}</button>
           <button type="button" disabled={locked} aria-pressed={fit === false} onClick={() => { setFit(false); setDecision(null); setError(''); }}><span>Not quite</span>{fit === false && <Check size={17} aria-hidden="true" />}</button>
         </div>
       </fieldset>
+      {fit === true && originalReference?.differsFromScheduled && <div className="pre-workout__adjustment" role="group" aria-label="Workout dose">
+        <button type="button" disabled={locked} aria-pressed={decision === 'scheduled'} onClick={() => setDecision('scheduled')}>Keep previewed workout</button>
+        <button type="button" disabled={locked} aria-pressed={decision === 'original'} onClick={() => setDecision('original')}>Use original workout</button>
+      </div>}
       {fit === false && <section className="pre-workout__adjustment" aria-label="Choose today's training">
         <p>Nothing changes until you choose. If movement hurts, you feel unwell or landings are unstable, choose recovery or rest.</p>
         <div role="group" aria-label="Training adjustment">
@@ -69,7 +73,7 @@ export function PreWorkoutCheck({ date, name, disabled = false, guidanceLimited 
         </div>
       </fieldset>}
       {resting && <p className="pre-workout__rest" role="status">No session will be logged. Your original workout and history stay unchanged; no catch-up work is added.</p>}
-      {plan && (fit === false || guidanceLimited) && <div className="pre-workout__recommendation" role="status" aria-label="Starting prescription">
+      {plan && (fit === false || guidanceLimited || originalReference?.differsFromScheduled) && <div className="pre-workout__recommendation" role="status" aria-label="Starting prescription">
         <strong>{plan.name}</strong><span>{recovery ? 'Comfortable movement · full rest is also valid' : `${plan.exercises} exercises · ${plan.sets} working sets`}</span>
         {plan.detail && <p>{plan.detail}</p>}
         {!!plan.changes?.length && <details className="pre-workout__changes"><summary>Review {plan.changes.length} {plan.changes.length === 1 ? 'change' : 'changes'}</summary>

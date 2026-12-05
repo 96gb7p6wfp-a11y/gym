@@ -66,10 +66,12 @@ test('the check appears only after Start; choosing answers and cancelling is ent
   expect(await active(page)).toBeUndefined();
 });
 
-test('fit and already warm starts the complete eligible dose once, replaces stale daily conditions and survives refresh', async ({ page }) => {
+test('fit athletes can explicitly return from a recovery dose to the complete eligible workout once, then resume after refresh', async ({ page }) => {
   const before = await seed(page, { stalePoor: true });
   await open(page);
   await answer(page);
+  await expect(gate(page).getByRole('button', { name: 'Keep previewed workout' })).toHaveAttribute('aria-pressed', 'true');
+  await gate(page).getByRole('button', { name: 'Use original workout' }).click();
   await gate(page).getByRole('button', { name: 'Start workout', exact: true }).evaluate(button => {
     for (let index = 0; index < 10; index++) (button as HTMLButtonElement).click();
   });
