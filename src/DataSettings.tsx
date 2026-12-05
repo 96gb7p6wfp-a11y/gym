@@ -1,6 +1,7 @@
+import { readBackupFile } from './backup-size';
 import { useEffect, useRef, useState } from 'react';
 import { Copy, Download, Share2, Upload } from 'lucide-react';
-import { exportBackup, exportRecovery, hasPreviousRestoreCopy, importBackup, MAX_BACKUP_BYTES, previewBackup, previousRestoreCopy, resetLocalData, type BackupPreview } from './storage';
+import { exportBackup, exportRecovery, hasPreviousRestoreCopy, importBackup, previewBackup, previousRestoreCopy, resetLocalData, type BackupPreview } from './storage';
 import { backupReminderDue, clearBackupStatus, confirmExternalBackup, dismissBackupReminder, invalidateBackupConfirmation, readBackupStatus, recordBackupAction, writeBackupStatus, type BackupStatus } from './backup-status';
 import './data-settings.css';
 
@@ -160,8 +161,7 @@ export function DataSettings({ beforeExport, onReplace }: {
         setPending(null);
         if (!file) return;
         await action(async () => {
-          if (file.size > MAX_BACKUP_BYTES) throw new Error('Choose a backup smaller than 10 MB.');
-          const text = await file.text();
+          const text = await readBackupFile(file);
           const preview = previewBackup(text);
           setFailed(false); setMessage('');
           setPending({ name: file.name, text, preview });
