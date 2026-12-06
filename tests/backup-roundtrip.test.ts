@@ -93,13 +93,58 @@ test('invalid file encoding, corrupted formatted input and an interrupted read c
   const malformed = '{\n' + ' '.repeat(MAX_BACKUP_BYTES) + '"version": 1 2 }';
   assert.throws(() => client.importBackup(malformed), /not valid JSON/);
   await assert.rejects(readBackupFile(new File([new Uint8Array([0xc3, 0x28])], 'invalid.json')), /invalid UTF-8/);
-  let reads = 0;
-  const interrupted = { size: 20, arrayBuffer() { reads++; return Promise.reject(new Error('File read interrupted')); } };
-  await assert.rejects(readBackupFile(interrupted), /interrupted/);
-  const oversized = { ...interrupted, size: 24 * 1024 * 1024 + 1 };
-  await assert.rejects(readBackupFile(oversized), /24 MiB/);
-  assert.equal(reads, 1, 'reject huge files before reading');
+  const importFile = async (file: Parameters<typeof readBackupFile>[0]) => client.importBackup(await readBackupFile(file));
+  await assert.rejects(importFile(new File([malformed], 'split-number.json')), /not valid JSON/);
+
+  class InterruptedFile extends Blob {
+    override slice(start?: number, end?: number): Blob {
+      if (start) throw new Error('File read interrupted');
+      return super.slice(start, end);
+    }
+  }
+  await assert.rejects(importFile(new InterruptedFile([' '.repeat(MAX_BACKUP_BYTES + 1)])), /interrupted/);
+  class TruncatedFile extends Blob {
+    override slice(start?: number, end?: number): Blob {
+      return start ? new Blob() : super.slice(start, end);
+    }
+  }
+  await assert.rejects(importFile(new TruncatedFile([client.exportBackup(), ' '.repeat(MAX_BACKUP_BYTES)])), /read completely/);
+  const oversized = new File(['{"note":"', 'x'.repeat(MAX_BACKUP_BYTES), '"}'], 'too-large.json');
+  await assert.rejects(importFile(oversized), /10 MB/);
   assert.deepEqual([...source.values], before);
+});
+
+test('a legacy official export above 24 MiB restores every record using bounded reads', async () => {
+  const { state } = performanceFixture(2360 * 20, new Date('2026-11-17T10:00:00Z'));
+  const envelope = { app: 'Setline', version: 1, exportedAt: '2026-11-17T10:00:00Z', data: state };
+  const expected = JSON.stringify(envelope);
+  class SlicedOnlyFile extends Blob {
+    override async arrayBuffer(): Promise<ArrayBuffer> { throw new Error('whole-file read'); }
+    override slice(start = 0, end = this.size): Blob {
+      assert.ok(end - start <= 256 * 1024, 'each legacy input read is bounded');
+      return super.slice(start, end);
+    }
+  }
+  const file = new SlicedOnlyFile([JSON.stringify(envelope, null, 2)]);
+  assert.ok(file.size > 24 * 1024 * 1024 && Buffer.byteLength(expected) <= MAX_BACKUP_BYTES);
+  const compact = await readBackupFile(file);
+  assert.equal(compact === expected, true, 'compaction preserves every JSON token exactly');
+  const target = storage();
+  createLocalClient(target).importBackup(compact);
+  assert.deepEqual(JSON.parse(createLocalClient(target).exportBackup()).data, JSON.parse(expected).data);
+});
+
+test('legacy slices preserve Unicode, escaped quotes, and token boundaries', async () => {
+  // Put the first byte of a four-byte character at the end of one read.
+  const text = JSON.stringify({ note: 'x'.repeat(128 * 1024 - 10) + '🏐  "back\\slash' });
+  assert.equal(Buffer.from(text).indexOf(Buffer.from('🏐')), 128 * 1024 - 1);
+  const padding = ' '.repeat(MAX_BACKUP_BYTES);
+  assert.equal(await readBackupFile(new Blob([text, padding])), text);
+  for (const token of ['tr ue', '1 e2', '1 2']) {
+    await assert.rejects(readBackupFile(new Blob(['{"value":' + token + '}', padding])), /not valid JSON/);
+  }
+  const invalid = new Blob(['{"note":"', new Uint8Array([0xe2, 0x28, 0xa1]), '"}', padding]);
+  await assert.rejects(readBackupFile(invalid), /invalid UTF-8/);
 });
 
 test('portable backup and its pre-restore safety copy retain compatible legacy record fields exactly', () => {
