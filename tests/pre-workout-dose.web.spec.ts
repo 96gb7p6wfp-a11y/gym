@@ -1,25 +1,30 @@
 import { expect, test } from '@playwright/test';
 import { DEFAULT_PROFILE, ProfileSchema, SessionSchema } from '../src/domain.js';
-import { createV9VolleyballMasterPlan } from '../src/volleyball-v9-plan';
+import { createRecommendedMasterPlan, MasterProgramSettingsSchema } from '../src/volleyball-master-plan';
 import { defaultReminderState } from '../src/reminders';
 
-const date = '2026-11-28';
 const storageKey = 'setline.gym.v1';
 const cases = [
-  { phase: 'normal', exercises: 11, sets: 29 },
-  { phase: 'deload', exercises: 11, sets: 20 },
-  { phase: 'evaluation', exercises: 10, sets: 19 },
+  { revision: '9', date: '2026-11-28', phase: 'normal', exercises: 11, sets: 29 },
+  { revision: '9', date: '2026-11-28', phase: 'deload', exercises: 11, sets: 20 },
+  { revision: '9', date: '2026-11-28', phase: 'evaluation', exercises: 10, sets: 19 },
+  { revision: '13.1', date: '2026-11-28', phase: 'deload', exercises: 5, sets: 8 },
+  { revision: '8.1', date: '2026-11-29', phase: 'deload', exercises: 7, sets: 10 },
 ] as const;
 
-for (const { phase, exercises, sets } of cases) {
-  test(`V9 Saturday: ordinary preflight starts every previewed ${phase} exercise at its selected dose`, async ({ page }) => {
+for (const { revision, date, phase, exercises, sets } of cases) {
+  test(`V${revision} Lower B: ordinary preflight starts every previewed ${phase} exercise at its selected dose`, async ({ page }) => {
     const guidance = { impact: 'cleared', heavyLifting: 'cleared' };
+    const masterProgram = MasterProgramSettingsSchema.parse({
+      version: 1, revision, startDate: '2026-11-02', clearance: guidance, matchWeeks: [],
+      ...(revision === '9'
+        ? { calendarMatches: [{ date: '2026-11-29', scheduled: false }], periodizationMode: 'manual',
+          trainingPhases: [{ startDate: date, endDate: date, phase }] }
+        : { readiness: [{ date, status: 'green' }] }),
+    });
     const profile = ProfileSchema.parse({
-      ...structuredClone(DEFAULT_PROFILE), plan: createV9VolleyballMasterPlan(false), trainingGuidance: guidance,
-      masterProgram: { version: 1, revision: '9', startDate: '2026-11-02', clearance: guidance,
-        matchWeeks: [], calendarMatches: [{ date: '2026-11-29', scheduled: false }], periodizationMode: 'manual',
-        trainingPhases: [{ startDate: date, endDate: date, phase }] },
-      sessionDrafts: [],
+      ...structuredClone(DEFAULT_PROFILE), plan: createRecommendedMasterPlan(masterProgram), trainingGuidance: guidance,
+      masterProgram, sessionDrafts: [],
     });
     const data = { schemaVersion: 1, profileVersion: 0, profile, sessions: [], activities: [], nutrition: [],
       reminders: defaultReminderState() };
@@ -30,7 +35,7 @@ for (const { phase, exercises, sets } of cases) {
     await page.getByRole('tab', { name: 'Train', exact: true }).click();
     await page.getByRole('button', { name: 'View workout', exact: true }).click();
     const preview = page.getByRole('dialog', { name: 'Workout preview', exact: true });
-    await preview.getByRole('button', { name: 'Recommended today', exact: true }).click();
+    if (revision === '9') await preview.getByRole('button', { name: 'Recommended today', exact: true }).click();
     await expect(preview.locator('.plan-preview__summary')).toContainText(`${exercises} exercises · ${sets} sets`);
     const rows = preview.getByRole('list', { name: 'Scheduled exercises' }).getByRole('listitem');
     await expect(rows).toHaveCount(exercises);
@@ -54,6 +59,7 @@ for (const { phase, exercises, sets } of cases) {
     const active = SessionSchema.parse(saved.sessions[0].session);
     expect(active.status).toBe('active');
     expect(active.date).toBe(date);
+    expect(active.programRevision).toBe(revision);
     expect(active.exercises.map(exercise => exercise.name)).toEqual(expectedNames);
     expect(active.exercises.reduce((total, exercise) => total + exercise.logs.length, 0)).toBe(sets);
     expect(active.exercises.map(exercise => {
