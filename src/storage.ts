@@ -214,10 +214,19 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
   // Requests replace record arrays/objects rather than mutate cached records.
   let validatedRaw: string | undefined;
   let validatedState: LocalState | undefined;
+  let storedFields: RecordValue | undefined;
+  // Zod's readable view can add defaults or omit compatible legacy fields.
+  // Keep the admitted representation for each existing row. New rows are
+  // already validated by their write action and need no mapping.
+  const storedRows = new WeakMap<object, unknown>();
+  function rememberRows(rows: object[], source: unknown) {
+    if (Array.isArray(source)) rows.forEach((row, i) => storedRows.set(row, source[i]));
+  }
+  const originalRows = (rows: object[]) => rows.map(row => storedRows.get(row) ?? row);
   const writableState = (state: LocalState): LocalState => ({
     ...state, reminders: { ...state.reminders },
   });
-  const invalidate = () => { validatedRaw = undefined; validatedState = undefined; };
+  const invalidate = () => { validatedRaw = undefined; validatedState = undefined; storedFields = undefined; };
   const setupReviews = new Map<string, { scope: SetupRecoveryScope; text: string; profile: string; profileVersion: number; generation: string | null }>();
   function readSnapshot(defaultProfile: unknown = initialProfile): { state: LocalState; raw: string | null } {
     let raw: string | null;
@@ -236,7 +245,14 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
     observedExistingStore = true;
     try {
       if (raw === validatedRaw && validatedState) return { raw, state: writableState(validatedState) };
-      const state = parseState(JSON.parse(raw));
+      const source = JSON.parse(raw);
+      const state = parseState(source);
+      rememberRows(state.sessions, source.sessions);
+      rememberRows(state.nutrition, source.nutrition);
+      rememberRows(state.activities, source.activities);
+      rememberRows(state.reminders.items, source.reminders?.items);
+      rememberRows(state.reminders.entries, source.reminders?.entries);
+      storedFields = source;
       if (observedGeneration === undefined) observedGeneration = state.restoreGeneration ?? null;
       validatedRaw = raw; validatedState = state;
       return { raw, state: writableState(state) };
@@ -267,6 +283,34 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
       else invalidate();
     }
     catch { throw new Error('Your data could not be saved. Device storage may be full or unavailable. Export a backup and free some space, then retry.'); }
+  }
+  function saveChange(state: LocalState, raw: string | null) {
+    const prior = validatedState;
+    const source = storedFields;
+    const next: RecordValue = prior && source ? { ...source } : { ...state };
+    if (prior && source) {
+      // Only replace fields owned by this action. Untouched collections retain
+      // their exact values, including optional fields absent on old installs.
+      if (state.profileVersion !== prior.profileVersion) {
+        next.profile = state.profile;
+        next.profileVersion = state.profileVersion;
+      }
+      if (state.performanceVersion !== prior.performanceVersion) {
+        next.performance = state.performance;
+        next.performanceVersion = state.performanceVersion;
+      }
+      for (const key of ['sessions', 'nutrition', 'activities'] as const) {
+        if (state[key] !== prior[key]) next[key] = originalRows(state[key]);
+      }
+      if (state.reminders.items !== prior.reminders.items || state.reminders.entries !== prior.reminders.entries) {
+        next.reminders = {
+          ...(object(source.reminders) ? source.reminders : {}),
+          items: originalRows(state.reminders.items), entries: originalRows(state.reminders.entries),
+        };
+      }
+    }
+    write(JSON.stringify(next), raw, state);
+    storedFields = next;
   }
   function assertVersion(expected: unknown, actual: number) {
     if (!version(expected) || expected !== actual) throw new Error('This record changed in another tab. Reload the app before editing it again.');
@@ -408,7 +452,7 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
       }
       const records = incoming.map((activity) => ({ activity, version: 1 }));
       state.activities = [...records, ...state.activities];
-      write(JSON.stringify(state), raw, state);
+      saveChange(state, raw);
       return { activities: clone(records) };
     } else if (path === '/api/tracker' && payload.action === 'activity') {
       const parsed = ExtraActivitySchema.safeParse(payload.activity);
@@ -430,7 +474,7 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
     } else {
       throw new Error('Unknown workout data operation.');
     }
-    write(JSON.stringify(state), raw, state);
+    saveChange(state, raw);
     return { version: nextVersion };
   }
   /** Retain promise/rejection behavior for existing screens and integrations. */
@@ -438,10 +482,10 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
     return requestSync(path, payload, defaultProfile);
   }
   function exportBackup() {
-    const { state, raw } = readSnapshot();
+    const { state } = readSnapshot();
     // Validation can supply absent legacy defaults and strip extension fields.
     // The portable snapshot must preserve the original, validated JSON values.
-    return serializeBackup(raw === null ? state : JSON.parse(raw), new Date().toISOString());
+    return serializeBackup(storedFields ?? state, new Date().toISOString());
   }
   function replaceWithSafetyCopy(restored: LocalState | (RecordValue & { restoreGeneration: string }), options: { preserveLease?: boolean; expectedPrevious?: string | null } = {}) {
     // Save the exact prior bytes, including unreadable records, before replacing
