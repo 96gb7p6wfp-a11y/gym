@@ -1,0 +1,99 @@
+name: PR 14 release evidence
+
+on:
+  push:
+    branches: [codex/release-verification-14]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verify:
+    name: ${{ matrix.job }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [type-unit-build, browser-1, browser-2, browser-3, browser-4, browser-5, browser-6, targeted-repeated, benchmark-pr14, benchmark-main]
+    steps:
+      - name: Read verification tools at the triggering commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: qa
+          persist-credentials: false
+      - name: Read frozen candidate SHA
+        id: candidate
+        run: |
+          sha=$(cat qa/validation/CANDIDATE_SHA)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Check out the exact product source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ steps.candidate.outputs.sha }}
+          path: product
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: product/package-lock.json
+      - name: Record environment and install from the lockfile
+        working-directory: product
+        env:
+          EXPECTED_REVISION: ${{ steps.candidate.outputs.sha }}
+        run: |
+          mkdir -p ../evidence
+          test "$(git rev-parse HEAD)" = "$EXPECTED_REVISION"
+          git rev-parse HEAD > ../evidence/candidate.txt
+          sha256sum package-lock.json >> ../evidence/environment.txt
+          node -v >> ../evidence/environment.txt
+          npm -v >> ../evidence/environment.txt
+          chrome=$(command -v google-chrome || command -v chromium)
+          "$chrome" --version >> ../evidence/environment.txt
+          echo "CHROMIUM=$chrome" >> "$GITHUB_ENV"
+          echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=$chrome" >> "$GITHUB_ENV"
+          npm ci
+      - name: TypeScript, unit tests and production build
+        if: matrix.job == 'type-unit-build'
+        working-directory: product
+        run: |
+          npm run typecheck |& tee ../evidence/typecheck.log
+          NODE_OPTIONS='--test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/require-executed-tests.mjs --test-reporter-destination=stderr' npm test |& tee ../evidence/unit.log
+          python3 ../qa/validation/check-unit.py ../evidence/unit.log
+          npm run build |& tee ../evidence/build.log
+          sha256sum dist/index.html dist/service-worker.js > ../evidence/build.sha256
+      - name: Complete Playwright suite or repeated regression checks
+        if: startsWith(matrix.job, 'browser-') || matrix.job == 'targeted-repeated'
+        working-directory: product
+        env:
+          CHECK: ${{ matrix.job }}
+        run: |
+          npm run build > ../evidence/build.log
+          bash ../qa/validation/browser.sh
+      - name: Check out paired benchmark baseline
+        if: startsWith(matrix.job, 'benchmark-')
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ matrix.job == 'benchmark-main' && '5a74ec0be53230a6956be08f96f083ebb4036be3' || '0f90445055b01433bd0fb100fed25f5863e0487b' }}
+          path: baseline
+          persist-credentials: false
+      - name: Build both versions and run paired benchmark on an exclusive runner
+        if: startsWith(matrix.job, 'benchmark-')
+        env:
+          BENCHMARK_PAIR: ${{ matrix.job }}
+        run: |
+          bash qa/validation/performance/run-ci.sh
+      - name: Retain evidence including failure traces
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ matrix.job }}-${{ steps.candidate.outputs.sha }}
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: error
