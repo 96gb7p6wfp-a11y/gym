@@ -3,6 +3,7 @@ name: PR 14 release evidence
 on:
   push:
     branches: [codex/release-verification-14]
+    paths-ignore: [validation/evidence/**]
 
 permissions:
   contents: read
@@ -90,6 +91,9 @@ jobs:
           BENCHMARK_PAIR: ${{ matrix.job }}
         run: |
           bash qa/validation/performance/run-ci.sh
+      - name: Observe the public production shell against the baseline
+        if: matrix.job == 'benchmark-main'
+        run: python3 qa/validation/observe-production.py
       - name: Retain evidence including failure traces
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -98,3 +102,27 @@ jobs:
           path: evidence/
           retention-days: 14
           if-no-files-found: error
+
+  reconcile:
+    name: Verify the complete run and retain its release summary
+    needs: verify
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: evidence/artifacts
+      - name: Check unique case IDs, attempts and performance samples
+        run: python3 validation/reconcile.py evidence
+      - name: Retain the release summary
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-summary
+          path: evidence/summary/
+          if-no-files-found: error
+          retention-days: 14
