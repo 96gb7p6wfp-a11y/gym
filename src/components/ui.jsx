@@ -2,6 +2,7 @@ import { twMerge } from "tailwind-merge";
 import { clsx } from "clsx";
 import * as ReactJSX from "react/jsx-runtime";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useMediaQuery } from "../useAdaptiveLayout";
 import { Slot as SlotPrimitiveSlot } from "@radix-ui/react-slot";
 import { Root as DialogPrimitiveRoot } from "@radix-ui/react-dialog";
 import { Portal as DialogPrimitivePortal } from "@radix-ui/react-dialog";
@@ -433,6 +434,9 @@ function SelectContent({
   align: r = `start`,
   ...i
 }) {
+  // Radix inserts hover-scroll buttons as an edge is reached. On touch this
+  // shifts the option under the finger; the viewport already scrolls natively.
+  const hoverScroll = useMediaQuery('(hover: hover) and (pointer: fine)');
   const readCollisionPadding = () => {
     const style = getComputedStyle(document.documentElement);
     return Object.fromEntries([`top`, `right`, `bottom`, `left`].map(side => [
@@ -464,14 +468,14 @@ function SelectContent({
         collisionPadding={collisionPadding}
         {...i}
       >
-        <SelectScrollUpButton />
+        {hoverScroll && <SelectScrollUpButton />}
         <SelectPrimitiveViewport
           data-slot={`select-viewport`}
           className={`p-1`}
         >
           {t}
         </SelectPrimitiveViewport>
-        <SelectScrollDownButton />
+        {hoverScroll && <SelectScrollDownButton />}
       </SelectPrimitiveContent>
     </SelectPrimitivePortal>
   );
