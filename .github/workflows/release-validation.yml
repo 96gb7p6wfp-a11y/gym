@@ -68,6 +68,7 @@ jobs:
           python3 ../qa/validation/check-unit.py ../evidence/unit.log
           npm run build |& tee ../evidence/build.log
           sha256sum dist/index.html dist/service-worker.js > ../evidence/build.sha256
+          npm run --silent test:web -- --list --reporter=json > ../evidence/full-discovery.json
       - name: Complete Playwright suite or repeated regression checks
         if: startsWith(matrix.job, 'browser-') || matrix.job == 'targeted-repeated'
         working-directory: product

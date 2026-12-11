@@ -4,7 +4,7 @@ set -euo pipefail
 case "$CHECK" in
   browser-[1-6]) args=(--shard="${CHECK#browser-}/6");;
   targeted-repeated)
-    args=(tests/v14-backup.web.spec.ts tests/jump-measurement.web.spec.ts --grep 'native share contains the full backup|reach entry and measurement guide remain usable' --repeat-each=10)
+    args=(tests/v14-backup.web.spec.ts tests/jump-measurement.web.spec.ts tests/exercise-media.web.spec.ts tests/focus-shell.web.spec.ts --grep 'native share contains the full backup|reach entry and measurement guide remain usable|an actually visited approved image remains available|touch navigation stays quiet while keyboard navigation retains a visible focus ring' --repeat-each=10)
     ;;
   *) exit 2;;
 esac
