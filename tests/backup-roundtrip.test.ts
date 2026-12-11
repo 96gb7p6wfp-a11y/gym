@@ -69,7 +69,7 @@ test('official export at the exact byte budget is restorable; one byte more pres
   primary.setItem(STORAGE_KEY, over);
   primary.setItem(PRE_RESTORE_KEY, JSON.stringify({ savedAt: new Date().toISOString(), raw: over }));
   const client = createLocalClient(primary);
-  assert.throws(() => client.exportBackup(), /10 MB/);
+  assert.throws(() => client.exportBackup(), /10 MiB/);
   assert.equal(primary.getItem(STORAGE_KEY), over);
   const copy = client.previousRestoreCopy();
   assert.equal(copy?.recovery, true);
@@ -81,7 +81,56 @@ test('UTF-8 budget counts multibyte text, escaped delimiters and whitespace insi
   const exact = encoded.replace('spaced', 'spaced' + ' '.repeat(MAX_BACKUP_BYTES - Buffer.byteLength(encoded)));
   assert.equal(Buffer.byteLength(exact), MAX_BACKUP_BYTES);
   assert.doesNotThrow(() => checkBackupSize('\n  ' + exact));
-  assert.throws(() => checkBackupSize(exact.replace('spaced', 'spacedé')), /10 MB/);
+  assert.throws(() => checkBackupSize(exact.replace('spaced', 'spacedé')), /10 MiB/);
+});
+
+test('multi-byte notes round-trip at the Web Storage code-unit boundary and reject a one-unit overflow atomically', async () => {
+  const { state } = performanceFixture(20, new Date('2026-11-17T10:00:00Z'));
+  const history = state.sessions[1];
+  state.sessions = Array.from({ length: 2400 }, () => ({
+    version: history.version,
+    session: { ...history.session, id: crypto.randomUUID(), notes: '', exercises: [] },
+  }));
+  const envelope = { app: 'Setline', version: 1, exportedAt: '2026-11-17T10:00:00.000Z', data: state };
+  // An astral character consumes two units. Quotes, spaces and backslashes
+  // inside the note must survive both token scanning and the UTF-8 file path.
+  state.sessions[0].session.notes = '🏐  阻力 "调整" \\';
+  const maxUnits = 5 * 1024 * 1024 + 128;
+  let remaining = maxUnits - JSON.stringify(envelope).length;
+  for (const { session } of state.sessions) {
+    const add = Math.min(remaining, 2000 - session.notes.length);
+    session.notes += '健'.repeat(add);
+    remaining -= add;
+    if (!remaining) break;
+  }
+  assert.equal(remaining, 0);
+  const bytes = JSON.stringify(envelope);
+  assert.equal(bytes.length, maxUnits);
+  assert.ok(Buffer.byteLength(bytes) > MAX_BACKUP_BYTES);
+  const shorter = bytes.replace('🏐', '球');
+  assert.equal(shorter.length, maxUnits - 1);
+  assert.doesNotThrow(() => checkBackupSize(shorter));
+  assert.equal(await readBackupFile(new Blob([shorter])), shorter);
+  const pretty = JSON.stringify(envelope, null, 2);
+  assert.equal(await readBackupFile(new Blob([pretty])), bytes);
+  assert.equal(previewBackup(pretty).workouts, 2400);
+  const destination = storage(JSON.stringify(state));
+  const client = createLocalClient(destination);
+  client.importBackup(pretty);
+  const fresh = createLocalClient(destination);
+  const exported = fresh.exportBackup();
+  assert.deepEqual(JSON.parse(exported).data, JSON.parse(bytes).data);
+  assert.equal(exported.length, maxUnits);
+  const copy = fresh.previousRestoreCopy();
+  assert.ok(copy && !copy.recovery);
+  assert.deepEqual(JSON.parse(copy.text).data, JSON.parse(bytes).data);
+
+  const larger = bytes.replace('🏐', '🏐球');
+  assert.equal(larger.length, maxUnits + 1);
+  const before = [...destination.values];
+  assert.throws(() => fresh.importBackup(larger), /10 MiB/);
+  await assert.rejects(readBackupFile(new Blob([larger])), /10 MiB/);
+  assert.deepEqual([...destination.values], before);
 });
 
 test('invalid file encoding, corrupted formatted input and an interrupted read cannot replace either storage key', async () => {
@@ -110,7 +159,7 @@ test('invalid file encoding, corrupted formatted input and an interrupted read c
   }
   await assert.rejects(importFile(new TruncatedFile([client.exportBackup(), ' '.repeat(MAX_BACKUP_BYTES)])), /read completely/);
   const oversized = new File(['{"note":"', 'x'.repeat(MAX_BACKUP_BYTES), '"}'], 'too-large.json');
-  await assert.rejects(importFile(oversized), /10 MB/);
+  await assert.rejects(importFile(oversized), /10 MiB/);
   assert.deepEqual([...source.values], before);
 });
 
