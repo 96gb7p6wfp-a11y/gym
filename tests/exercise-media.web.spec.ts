@@ -4,9 +4,12 @@ import { createIpadFixture, IPAD_STORE, IPAD_TODAY } from './helpers/ipad-fixtur
 const raw = (page: Page) => page.evaluate(key => localStorage.getItem(key), IPAD_STORE);
 async function seed(page: Page, theme: 'light' | 'dark' = 'light') {
   await page.clock.install({ time: new Date(`${IPAD_TODAY}T10:00:00Z`) });
-  await page.goto('/');
-  await page.evaluate(state => localStorage.setItem('setline.gym.v1', JSON.stringify(state)), createIpadFixture(theme));
-  await page.reload();
+  // Seed the first real navigation without reloading during service-worker
+  // installation. Subsequent offline reloads must read the persisted bytes.
+  const fixture = await page.addInitScript(({ key, value }) => localStorage.setItem(key, value),
+    { key: IPAD_STORE, value: JSON.stringify(createIpadFixture(theme)) });
+  try { await page.goto('/'); }
+  finally { await fixture.dispose(); }
 }
 async function library(page: Page) {
   await page.getByRole('tab', { name: 'You', exact: true }).click();
