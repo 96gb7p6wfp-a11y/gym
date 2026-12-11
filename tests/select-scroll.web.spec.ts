@@ -1,5 +1,31 @@
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
 
+test.describe('movement selection with a mouse and keyboard', () => {
+  test.use({ hasTouch: false, isMobile: false, viewport: { width: 1024, height: 768 } });
+
+  test('hover scrolls the list and the keyboard can select the last movement', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('tab', { name: 'Progress', exact: true }).click();
+    await page.getByRole('button', { name: 'Strength history', exact: true }).click();
+    const trigger = page.getByRole('combobox', { name: 'Movement', exact: true });
+    await trigger.click();
+    const list = page.getByRole('listbox');
+    const viewport = list.locator('[data-radix-select-viewport]');
+    await page.keyboard.press('Home');
+    const initialScroll = await viewport.evaluate(el => el.scrollTop);
+    await list.locator('[data-slot="select-scroll-down-button"]').hover();
+    await expect.poll(() => viewport.evaluate(el => el.scrollTop)).toBeGreaterThan(initialScroll);
+    await page.mouse.move(0, 0);
+    const lastOption = list.getByRole('option').last();
+    const name = await lastOption.innerText();
+    await page.keyboard.press('End');
+    await expect(lastOption).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(list).not.toBeVisible();
+    await expect(trigger).toContainText(name);
+  });
+});
+
 // Browser touch input exercises native scrolling and Radix's touch handlers.
 // Setting scrollTop or using a mouse wheel would miss the reported iPhone bug.
 async function swipe(page: Page, session: CDPSession, viewport: Locator, direction: 'down' | 'up') {
@@ -47,6 +73,7 @@ for (const screen of [
     await expect.poll(() => list.evaluate(e => e.getAnimations().filter(a => a.playState === 'running').length)).toBe(0);
     await page.keyboard.press('Home');
     const before = await viewport.evaluate(e => e.scrollTop);
+    const viewportTop = await viewport.evaluate(e => (e as HTMLElement).offsetTop);
     const backgroundY = await page.evaluate(() => window.scrollY);
     const last = list.getByRole('option').last();
     const lastName = (await last.textContent())!.trim();
@@ -55,6 +82,8 @@ for (const screen of [
     await swipe(page, session, viewport, 'down');
     const afterDown = await viewport.evaluate(e => e.scrollTop);
     expect(afterDown, 'A finger swipe must move the list, without resetting it to the selected item').toBeGreaterThan(before + 60);
+    expect(await viewport.evaluate(e => (e as HTMLElement).offsetTop),
+      'Scrolling must not insert controls that move touch targets under a finger').toBe(viewportTop);
     await swipe(page, session, viewport, 'up');
     // Touch scrolling is pixel-quantized; a reversal of exactly 40px is valid.
     expect(await viewport.evaluate(e => e.scrollTop)).toBeLessThanOrEqual(afterDown - 40);

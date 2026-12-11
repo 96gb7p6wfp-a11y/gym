@@ -1,3 +1,4 @@
+import { checkBackupSize } from './backup-size.ts';
 import { createNewProfile } from './onboarding.ts';
 import { DEFAULT_PROFILE, NutritionPayloadSchema, ProfileSchema, SessionSchema } from './domain.js';
 import { PerformanceDataSchema, emptyPerformance, type PerformanceData } from './performance-data.ts';
@@ -6,7 +7,7 @@ import { defaultReminderState, isTrackable, ReminderSchema, ReminderEntrySchema,
 import { recoverSetupProfile, recoveredPlanDetails, setupRecoveryChanges, type SetupRecoveryChange, type SetupRecoveryScope } from './setup-recovery.ts';
 
 export const STORAGE_KEY = 'setline.gym.v1';
-export const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
+export { MAX_BACKUP_BYTES } from './backup-size.ts';
 export const PRE_RESTORE_KEY = 'setline.gym.pre-restore.v1';
 
 export interface BackupPreview {
@@ -30,15 +31,24 @@ export interface SetupRecoveryPreview {
 }
 
 function parseBackup(text: string) {
-  if (new TextEncoder().encode(text).length > MAX_BACKUP_BYTES) throw new Error('Choose a backup smaller than 10 MB.');
+  checkBackupSize(text);
   let backup: unknown;
   try { backup = JSON.parse(text); }
   catch { throw new Error('This file is not valid JSON. Choose a Setline backup.'); }
   if (!object(backup) || backup.app !== 'Setline' || backup.version !== 1) throw new Error('Choose a supported Setline backup.');
+  if (!object(backup.data)) throw new Error('This is not a supported Setline backup.');
   return {
     data: parseState(backup.data),
+    source: backup.data,
     exportedAt: typeof backup.exportedAt === 'string' && Number.isFinite(Date.parse(backup.exportedAt)) ? backup.exportedAt : null,
   };
+}
+
+function serializeBackup(state: LocalState | RecordValue, exportedAt: string) {
+  const { restoreGeneration: _localGeneration, ...data } = state;
+  const text = JSON.stringify({ app: 'Setline', version: 1, exportedAt, data });
+  checkBackupSize(text);
+  return text;
 }
 
 /** Validate every record before showing a restore action; this never writes. */
@@ -74,6 +84,26 @@ function object(value: unknown): value is RecordValue {
 function version(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0;
 }
+const recordLimits = {
+  workouts: 5000,
+  'nutrition records': 10000,
+  'extra activities': 5000,
+  reminders: 200,
+  'reminder entries': 20000,
+} as const;
+
+class RecordLimitError extends Error {}
+
+function assertRecordCount(collection: keyof typeof recordLimits, count: number) {
+  const limit = recordLimits[collection];
+  if (count > limit) throw new RecordLimitError(`Too many ${collection}. Setline supports up to ${limit}.`);
+}
+
+function incrementVersion(current: number): number {
+  const next = current + 1;
+  if (!version(next)) throw new Error('This record has reached its version limit. Export a backup from Data & Backup before reviewing recovery options.');
+  return next;
+}
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
@@ -103,7 +133,9 @@ function parseActivity(value: unknown): ActivityRecord {
   return { activity: result.data, version: value.version };
 }
 function parseReminders(value: unknown): ReminderState {
-  if (!object(value) || !Array.isArray(value.items) || !Array.isArray(value.entries) || value.items.length > 200 || value.entries.length > 20000) throw new Error('The saved reminders are invalid.');
+  if (!object(value) || !Array.isArray(value.items) || !Array.isArray(value.entries)) throw new Error('The saved reminders are invalid.');
+  assertRecordCount('reminders', value.items.length);
+  assertRecordCount('reminder entries', value.entries.length);
   const items = value.items.map((item): ReminderRecord => {
     if (!object(item) || !version(item.version)) throw new Error('A saved reminder is invalid.');
     const parsed = ReminderSchema.safeParse(item.reminder);
@@ -131,7 +163,9 @@ function parseState(value: unknown): LocalState {
   // absent field migrates to an empty list; a present invalid field must fail.
   const rawActivities = Object.hasOwn(value, 'activities') ? value.activities : [];
   if (!Array.isArray(rawActivities)) throw new Error('The saved extra activities are invalid.');
-  if (value.sessions.length > 5000 || value.nutrition.length > 10000 || rawActivities.length > 5000) throw new Error('This backup contains too many records.');
+  assertRecordCount('workouts', value.sessions.length);
+  assertRecordCount('nutrition records', value.nutrition.length);
+  assertRecordCount('extra activities', rawActivities.length);
   const profile = ProfileSchema.safeParse(value.profile);
   if (!profile.success) throw new Error('The saved training plan is invalid.');
   const sessions = value.sessions.map((entry): SessionRecord => {
@@ -175,41 +209,117 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
   let observedExistingStore = false;
   let observedAbsentStore = false;
   let externalInitialization = false;
+  // The synchronous store still owns every edit. Reuse only a validated view
+  // of the exact current bytes; another tab, restore or deletion invalidates it.
+  // Requests replace record arrays/objects rather than mutate cached records.
+  let validatedRaw: string | undefined;
+  let validatedState: LocalState | undefined;
+  let storedFields: RecordValue | undefined;
+  // Zod's readable view can add defaults or omit compatible legacy fields.
+  // Keep the admitted representation for each existing row. New rows are
+  // already validated by their write action and need no mapping.
+  const storedRows = new WeakMap<object, unknown>();
+  function rememberRows(rows: object[], source: unknown) {
+    if (Array.isArray(source)) rows.forEach((row, i) => storedRows.set(row, source[i]));
+  }
+  const originalRows = (rows: object[]) => rows.map(row => storedRows.get(row) ?? row);
+  const writableState = (state: LocalState): LocalState => ({
+    ...state, reminders: { ...state.reminders },
+  });
+  const invalidate = () => { validatedRaw = undefined; validatedState = undefined; storedFields = undefined; };
   const setupReviews = new Map<string, { scope: SetupRecoveryScope; text: string; profile: string; profileVersion: number; generation: string | null }>();
-  function read(defaultProfile: unknown = initialProfile): LocalState {
+  function readSnapshot(defaultProfile: unknown = initialProfile): { state: LocalState; raw: string | null } {
     let raw: string | null;
     try { raw = storage.getItem(STORAGE_KEY); }
     catch { throw new Error('Device storage is unavailable. Allow site storage in your browser, then retry.'); }
     if (raw === null) {
+      invalidate();
       if (observedExistingStore) throw new Error('Saved data disappeared from this app address while it was open. Reload and review recovery options before saving; existing settings will not be replaced with defaults.');
       observedAbsentStore = true;
       observedGeneration ??= null;
-      return { schemaVersion: 1, profile: clone(ProfileSchema.parse(defaultProfile)), profileVersion: 0, sessions: [], nutrition: [], activities: [], reminders: (defaultProfile as { onboarding?: unknown })?.onboarding ? { items: [], entries: [] } : defaultReminderState() };
+      return { raw, state: { schemaVersion: 1, profile: clone(ProfileSchema.parse(defaultProfile)), profileVersion: 0, sessions: [], nutrition: [], activities: [], reminders: (defaultProfile as { onboarding?: unknown })?.onboarding ? { items: [], entries: [] } : defaultReminderState() } };
     }
     // Presence matters even when validation fails: unreadable personal records
     // must never turn into permission to write a default profile later.
     if (observedAbsentStore && !observedExistingStore) externalInitialization = true;
     observedExistingStore = true;
     try {
-      const state = parseState(JSON.parse(raw));
+      if (raw === validatedRaw && validatedState) return { raw, state: writableState(validatedState) };
+      const source = JSON.parse(raw);
+      const state = parseState(source);
+      rememberRows(state.sessions, source.sessions);
+      rememberRows(state.nutrition, source.nutrition);
+      rememberRows(state.activities, source.activities);
+      rememberRows(state.reminders.items, source.reminders?.items);
+      rememberRows(state.reminders.entries, source.reminders?.entries);
+      storedFields = source;
       if (observedGeneration === undefined) observedGeneration = state.restoreGeneration ?? null;
-      return state;
+      validatedRaw = raw; validatedState = state;
+      return { raw, state: writableState(state) };
     }
-    catch { throw new Error('Saved data could not be read. Restore a valid Setline backup in Settings, or export a recovery copy before resetting.'); }
+    catch (error) {
+      invalidate();
+      if (error instanceof RecordLimitError) {
+        throw new Error(`${error.message} Your original data is still here. In Data & Backup, choose Export backup, then Export recovery copy to preserve the original records before recovery.`);
+      }
+      throw new Error('Saved data could not be read. Restore a valid Setline backup in Settings, or export a recovery copy before resetting.');
+    }
   }
-  function write(state: LocalState) {
-    const serialized = JSON.stringify(state);
-    try { storage.setItem(STORAGE_KEY, serialized); observedExistingStore = true; }
+  function write(serialized: string, expectedRaw: string | null, cacheState?: LocalState) {
+    let current: string | null;
+    try { current = storage.getItem(STORAGE_KEY); }
+    catch { throw new Error('Device storage is unavailable. Allow site storage in your browser, then retry.'); }
+    // Check after validation/serialization, as another window can save during
+    // that work. This narrows the race; localStorage has no atomic compare/swap.
+    if (current !== expectedRaw) {
+      invalidate();
+      throw new Error('Your saved data changed in another window before this save. Reload and review the latest records; this change was not saved.');
+    }
+    try {
+      storage.setItem(STORAGE_KEY, serialized); observedExistingStore = true;
+      // Publish only after persistence succeeds. Safety-copy operations can
+      // preserve unknown legacy metadata, so they force fresh validation.
+      if (cacheState) { validatedRaw = serialized; validatedState = cacheState; }
+      else invalidate();
+    }
     catch { throw new Error('Your data could not be saved. Device storage may be full or unavailable. Export a backup and free some space, then retry.'); }
+  }
+  function saveChange(state: LocalState, raw: string | null) {
+    const prior = validatedState;
+    const source = storedFields;
+    const next: RecordValue = prior && source ? { ...source } : { ...state };
+    if (prior && source) {
+      // Only replace fields owned by this action. Untouched collections retain
+      // their exact values, including optional fields absent on old installs.
+      if (state.profileVersion !== prior.profileVersion) {
+        next.profile = state.profile;
+        next.profileVersion = state.profileVersion;
+      }
+      if (state.performanceVersion !== prior.performanceVersion) {
+        next.performance = state.performance;
+        next.performanceVersion = state.performanceVersion;
+      }
+      for (const key of ['sessions', 'nutrition', 'activities'] as const) {
+        if (state[key] !== prior[key]) next[key] = originalRows(state[key]);
+      }
+      if (state.reminders.items !== prior.reminders.items || state.reminders.entries !== prior.reminders.entries) {
+        next.reminders = {
+          ...(object(source.reminders) ? source.reminders : {}),
+          items: originalRows(state.reminders.items), entries: originalRows(state.reminders.entries),
+        };
+      }
+    }
+    write(JSON.stringify(next), raw, state);
+    storedFields = next;
   }
   function assertVersion(expected: unknown, actual: number) {
     if (!version(expected) || expected !== actual) throw new Error('This record changed in another tab. Reload the app before editing it again.');
   }
 
-  async function request(path: string, payload?: unknown, defaultProfile: unknown = initialProfile): Promise<RecordValue> {
+  function requestSync(path: string, payload?: unknown, defaultProfile: unknown = initialProfile): RecordValue {
     if (path === '/api/nutrition/analyze') throw new Error('Automatic photo analysis is unavailable in this offline app. Add foods and nutrition amounts manually.');
     if (path !== '/api/tracker' && path !== '/api/nutrition' && path !== '/api/reminders' && path !== '/api/performance') throw new Error('Unknown local data operation.');
-    const state = read(defaultProfile);
+    const { state, raw } = readSnapshot(defaultProfile);
     if (payload === undefined) {
       if (path === '/api/performance') return clone({ ...(state.performance ?? emptyPerformance()), version: state.performanceVersion ?? 0 });
       return path === '/api/reminders' ? clone(state.reminders) as unknown as RecordValue : path === '/api/tracker'
@@ -233,7 +343,7 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
       const parsed = PerformanceDataSchema.safeParse({ jumps: payload.jumps, readiness,
         ...(sprints !== undefined ? { sprints } : {}) });
       if (!parsed.success) throw new Error('Enter valid jump or sprint measurements and readiness check-ins before saving.');
-      nextVersion = (state.performanceVersion ?? 0) + 1;
+      nextVersion = incrementVersion(state.performanceVersion ?? 0);
       state.performance = parsed.data;
       state.performanceVersion = nextVersion;
     } else if (path === '/api/reminders' && payload.action === 'reminder') {
@@ -242,8 +352,8 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
       const reminder = parsed.data;
       const existing = state.reminders.items.find((item) => item.reminder.id === reminder.id);
       assertVersion(payload.expectedVersion, existing?.version ?? 0);
-      if (!existing && state.reminders.items.length >= 200) throw new Error('Too many reminders are saved. Edit or pause an existing reminder.');
-      nextVersion = (existing?.version ?? 0) + 1;
+      if (!existing) assertRecordCount('reminders', state.reminders.items.length + 1);
+      nextVersion = incrementVersion(existing?.version ?? 0);
       state.reminders.items = [{ reminder, version: nextVersion }, ...state.reminders.items.filter((item) => item.reminder.id !== reminder.id)];
     } else if (path === '/api/reminders' && payload.action === 'entry') {
       const parsed = ReminderEntrySchema.safeParse(payload.entry);
@@ -255,8 +365,8 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
       const existing = state.reminders.entries.find((item) => item.entry.id === entry.id);
       assertVersion(payload.expectedVersion, existing?.version ?? 0);
       if (entry.status === 'taken' && existing?.entry.status === 'taken') throw new Error('This reminder is already marked taken for this date. Undo it before correcting the record.');
-      if (!existing && state.reminders.entries.length >= 20000) throw new Error('Too many reminder entries are saved. Export a backup before adding more.');
-      nextVersion = (existing?.version ?? 0) + 1;
+      if (!existing) assertRecordCount('reminder entries', state.reminders.entries.length + 1);
+      nextVersion = incrementVersion(existing?.version ?? 0);
       state.reminders.entries = [{ entry, version: nextVersion }, ...state.reminders.entries.filter((item) => item.entry.id !== entry.id)];
     } else if (path === '/api/tracker' && payload.action === 'profile') {
       assertVersion(payload.expectedVersion, state.profileVersion);
@@ -265,7 +375,7 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
       }
       const profile = ProfileSchema.safeParse(payload.profile);
       if (!profile.success) throw new Error('Enter a valid training plan and preferences.');
-      nextVersion = state.profileVersion + 1;
+      nextVersion = incrementVersion(state.profileVersion);
       state.profile = profile.data;
       state.profileVersion = nextVersion;
       if (payload.checkpoint === true) {
@@ -294,6 +404,7 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
       const session = parsed.data;
       const existing = state.sessions.find((entry) => entry.session.id === session.id);
       assertVersion(payload.expectedVersion, existing?.version ?? 0);
+      if (!existing) assertRecordCount('workouts', state.sessions.length + 1);
       if (existing && existing.session.status !== 'active' && session.status === 'active') {
         throw new Error('A finished workout cannot be reopened as a new active session. Start a new workout; its completed history stays editable.');
       }
@@ -301,7 +412,7 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
       if (session.status === 'active' && state.sessions.some((entry) => entry.session.status === 'active' && entry.session.id !== session.id)) {
         throw new Error('Finish or discard your active workout before starting another one.');
       }
-      nextVersion = (existing?.version ?? 0) + 1;
+      nextVersion = incrementVersion(existing?.version ?? 0);
       state.sessions = [{ session, version: nextVersion }, ...state.sessions.filter((entry) => entry.session.id !== session.id)];
     } else if (path === '/api/tracker' && payload.action === 'activity-batch') {
       if (!Array.isArray(payload.activities) || payload.activities.length < 1 || payload.activities.length > 500) {
@@ -313,7 +424,7 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
         if (!item.success) throw new Error('An imported activity is invalid.');
         return item.data;
       });
-      if (state.activities.length + incoming.length > 5000) throw new Error('Too many extra activities are saved. Export a backup before importing more.');
+      assertRecordCount('extra activities', state.activities.length + incoming.length);
       const seenIds = new Set(state.activities.map((entry) => entry.activity.id));
       const seenSources = new Set(state.activities.flatMap(({ activity }) => activity.importSource ? [activity.importSource.fingerprint] : []));
       const seenExternalIds = new Set(state.activities.flatMap(({ activity }) => activity.importSource?.externalId ? [`${activity.importSource.provider}:${activity.importSource.externalId}`] : []));
@@ -341,7 +452,7 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
       }
       const records = incoming.map((activity) => ({ activity, version: 1 }));
       state.activities = [...records, ...state.activities];
-      write(state);
+      saveChange(state, raw);
       return { activities: clone(records) };
     } else if (path === '/api/tracker' && payload.action === 'activity') {
       const parsed = ExtraActivitySchema.safeParse(payload.activity);
@@ -349,27 +460,34 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
       const activity = parsed.data;
       const existing = state.activities.find((entry) => entry.activity.id === activity.id);
       assertVersion(payload.expectedVersion, existing?.version ?? 0);
-      if (!existing && state.activities.length >= 5000) throw new Error('Too many extra activities are saved. Export a backup before removing old records.');
-      nextVersion = (existing?.version ?? 0) + 1;
+      if (!existing) assertRecordCount('extra activities', state.activities.length + 1);
+      nextVersion = incrementVersion(existing?.version ?? 0);
       state.activities = [{ activity, version: nextVersion }, ...state.activities.filter((entry) => entry.activity.id !== activity.id)];
     } else if (path === '/api/nutrition') {
       if (typeof payload.id !== 'string') throw new Error('The nutrition record is invalid.');
       const existing = state.nutrition.find((entry) => entry.id === payload.id);
       assertVersion(payload.expectedVersion, existing?.version ?? 0);
-      nextVersion = (existing?.version ?? 0) + 1;
+      nextVersion = incrementVersion(existing?.version ?? 0);
+      if (!existing) assertRecordCount('nutrition records', state.nutrition.length + 1);
       const record = parseNutrition({ ...payload, version: nextVersion });
       state.nutrition = [record, ...state.nutrition.filter((entry) => entry.id !== record.id)];
     } else {
       throw new Error('Unknown workout data operation.');
     }
-    write(state);
+    saveChange(state, raw);
     return { version: nextVersion };
   }
-  function exportBackup() {
-    const { restoreGeneration: _localGeneration, ...data } = read();
-    return JSON.stringify({ app: 'Setline', version: 1, exportedAt: new Date().toISOString(), data }, null, 2);
+  /** Retain promise/rejection behavior for existing screens and integrations. */
+  async function request(path: string, payload?: unknown, defaultProfile: unknown = initialProfile): Promise<RecordValue> {
+    return requestSync(path, payload, defaultProfile);
   }
-  function replaceWithSafetyCopy(restored: LocalState, options: { preserveLease?: boolean; expectedPrevious?: string | null } = {}) {
+  function exportBackup() {
+    const { state } = readSnapshot();
+    // Validation can supply absent legacy defaults and strip extension fields.
+    // The portable snapshot must preserve the original, validated JSON values.
+    return serializeBackup(storedFields ?? state, new Date().toISOString());
+  }
+  function replaceWithSafetyCopy(restored: LocalState | (RecordValue & { restoreGeneration: string }), options: { preserveLease?: boolean; expectedPrevious?: string | null } = {}) {
     // Save the exact prior bytes, including unreadable records, before replacing
     // anything. A quota failure aborts the restore instead of losing its fallback.
     const previous = storage.getItem(STORAGE_KEY);
@@ -377,17 +495,23 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
       throw new Error('Your saved data changed before this operation. Review the change again; no records were replaced.');
     }
     const previousSafetyCopy = storage.getItem(PRE_RESTORE_KEY);
+    let safetyCopyWritten: string | undefined;
     if (previous !== null) {
       try {
-        storage.setItem(PRE_RESTORE_KEY, JSON.stringify({ savedAt: new Date().toISOString(), raw: previous }));
+        safetyCopyWritten = JSON.stringify({ savedAt: new Date().toISOString(), raw: previous });
+        storage.setItem(PRE_RESTORE_KEY, safetyCopyWritten);
       } catch { throw new Error('Your safety copy could not be saved. No records were replaced. Export a recovery copy and free device storage before retrying.'); }
     }
-    try { write(restored); }
+    try { write(JSON.stringify(restored), previous); }
     catch (error) {
       // Roll back the safety-copy slot too when the main state was not replaced.
       try {
-        if (previousSafetyCopy === null) storage.removeItem(PRE_RESTORE_KEY);
-        else storage.setItem(PRE_RESTORE_KEY, previousSafetyCopy);
+        // A later recovery in another window owns its own fallback. Do not
+        // replace that newer copy while rolling back this rejected operation.
+        if (safetyCopyWritten !== undefined && storage.getItem(PRE_RESTORE_KEY) === safetyCopyWritten) {
+          if (previousSafetyCopy === null) storage.removeItem(PRE_RESTORE_KEY);
+          else storage.setItem(PRE_RESTORE_KEY, previousSafetyCopy);
+        }
       } catch { /* The current state remains intact; the fallback holds its bytes. */ }
       throw error;
     }
@@ -398,9 +522,8 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
     }
   }
   function importBackup(text: string) {
-    const { data: restored } = parseBackup(text);
-    restored.restoreGeneration = crypto.randomUUID();
-    replaceWithSafetyCopy(restored);
+    const { source } = parseBackup(text);
+    replaceWithSafetyCopy({ ...source, restoreGeneration: crypto.randomUUID() });
   }
 
   function setupRecoveryState(text: string, scope: SetupRecoveryScope) {
@@ -444,7 +567,7 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
     // Validation is strict, but recovery changes the selected profile only.
     // Preserve untouched record bytes/optional absences, including compatible
     // metadata unknown to this screen, instead of normalizing all history.
-    replaceWithSafetyCopy({ ...current, profile, profileVersion: state.profileVersion + 1,
+    replaceWithSafetyCopy({ ...current, profile, profileVersion: incrementVersion(state.profileVersion),
       restoreGeneration: crypto.randomUUID() } as LocalState, { expectedPrevious: raw });
     setupReviews.clear();
   }
@@ -456,8 +579,9 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
     try { copy = JSON.parse(text); } catch { throw new Error('The safety copy could not be read.'); }
     if (!object(copy) || typeof copy.raw !== 'string' || typeof copy.savedAt !== 'string') throw new Error('The safety copy could not be read.');
     try {
-      const { restoreGeneration: _localGeneration, ...data } = parseState(JSON.parse(copy.raw));
-      return { text: JSON.stringify({ app: 'Setline', version: 1, exportedAt: copy.savedAt, data }, null, 2), recovery: false, savedAt: copy.savedAt };
+      const source = JSON.parse(copy.raw);
+      parseState(source);
+      return { text: serializeBackup(source, copy.savedAt), recovery: false, savedAt: copy.savedAt };
     } catch {
       return { text: JSON.stringify({ app: 'Setline recovery', exportedAt: copy.savedAt, raw: copy.raw }, null, 2), recovery: true, savedAt: copy.savedAt };
     }
@@ -465,8 +589,8 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
   function exportRecovery() {
     return JSON.stringify({ app: 'Setline recovery', exportedAt: new Date().toISOString(), raw: storage.getItem(STORAGE_KEY) }, null, 2);
   }
-  function reset() { storage.removeItem(STORAGE_KEY); storage.removeItem(PRE_RESTORE_KEY); observedGeneration = null; observedExistingStore = false; observedAbsentStore = false; externalInitialization = false; setupReviews.clear(); }
-  return { request, exportBackup, importBackup, exportRecovery, previousRestoreCopy, hasPreviousRestoreCopy: () => storage.getItem(PRE_RESTORE_KEY) !== null, previewSetupRecovery, applySetupRecovery, cancelSetupRecovery, reset };
+  function reset() { storage.removeItem(STORAGE_KEY); storage.removeItem(PRE_RESTORE_KEY); invalidate(); observedGeneration = null; observedExistingStore = false; observedAbsentStore = false; externalInitialization = false; setupReviews.clear(); }
+  return { request, requestSync, exportBackup, importBackup, exportRecovery, previousRestoreCopy, hasPreviousRestoreCopy: () => storage.getItem(PRE_RESTORE_KEY) !== null, previewSetupRecovery, applySetupRecovery, cancelSetupRecovery, reset };
 }
 
 let localBrowserClient: ReturnType<typeof createLocalClient> | undefined;
@@ -476,6 +600,10 @@ function browserClient() {
 }
 export function requestLocal(path: string, payload?: unknown, defaultProfile?: unknown) {
   return browserClient().request(path, payload, defaultProfile);
+}
+/** Durable synchronous acknowledgement for workout actions and their UI gates. */
+export function requestLocalSync(path: string, payload?: unknown, defaultProfile?: unknown) {
+  return browserClient().requestSync(path, payload, defaultProfile);
 }
 export function exportBackup() { return browserClient().exportBackup(); }
 export function importBackup(text: string) { return browserClient().importBackup(text); }

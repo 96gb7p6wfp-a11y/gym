@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { deepStrictEqual } from 'node:assert';
 import { expect, test, type Page } from '@playwright/test';
 import { settingsGroup, openSection } from './helpers/navigation';
 
@@ -57,6 +58,35 @@ test('restore retains exportable previous records after reload', async ({ page }
   expect(prior.data).toEqual(saved.data);
 });
 
+test('a legacy backup with multibyte workout notes restores in browser storage and re-exports intact', async ({ page }) => {
+  await page.goto('/');
+  const data = await settings(page);
+  const incoming = await backup(page);
+  const notes = '训练'.repeat(1000);
+  incoming.data.sessions = Array.from({ length: 1750 }, (_, index) => ({
+    version: 1,
+    session: {
+      id: '00000000-0000-4000-8000-' + String(index).padStart(12, '0'),
+      date: '2026-11-17', day: 1, name: 'Recovery', kind: 'recovery',
+      status: 'completed', startedAt: 1, finishedAt: 2, elapsedMs: 1,
+      runningSince: null, bodyWeight: null, met: 2, watchCalories: null, notes, exercises: [],
+    },
+  }));
+  const compact = JSON.stringify(incoming);
+  expect(Buffer.byteLength(compact)).toBeGreaterThan(10 * 1024 * 1024);
+  expect(compact.length).toBeLessThan(5 * 1024 * 1024);
+  await data.getByLabel('Restore Setline backup', { exact: true }).setInputFiles({
+    name: 'older-setline.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(incoming, null, 2)),
+  });
+  const preview = data.getByRole('region', { name: 'Backup restore preview' });
+  await expect(preview.getByText('1750', { exact: true })).toBeVisible();
+  page.once('dialog', dialog => dialog.accept());
+  await Promise.all([page.waitForNavigation(), preview.getByRole('button', { name: 'Restore backup', exact: true }).click()]);
+  await settings(page);
+  const restored = await backup(page);
+  deepStrictEqual(restored.data, incoming.data);
+});
+
 test('share cancellation never claims a saved backup or modifies records', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
@@ -105,11 +135,11 @@ test('native share contains the full backup and asks the user to verify the file
   const data = await settings(page);
   const expected = await backup(page);
   await data.getByRole('button', { name: 'Save to Files / share', exact: true }).click();
+  await expect(data.getByRole('status')).toContainText('Confirm the backup was saved');
   const shared = JSON.parse(await page.evaluate(() => (window as any).__sharedBackup));
   expect(shared.app).toBe('Setline');
   expect(shared.version).toBe(1);
   expect(shared.data).toEqual(expected.data);
-  await expect(data.getByRole('status')).toContainText('Confirm the backup was saved');
 });
 
 test('unsupported file sharing provides download fallback and preserves records', async ({ page }) => {
