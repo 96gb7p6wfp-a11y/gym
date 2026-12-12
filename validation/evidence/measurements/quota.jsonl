@@ -1,0 +1,5 @@
+{"n":40,"busy":false,"budget":5242880,"restored":true,"freshDeepEqual":true}
+{"n":500,"busy":false,"budget":5242880,"restored":true,"freshDeepEqual":true}
+{"n":1000,"busy":false,"budget":5242880,"restored":true,"freshDeepEqual":true}
+{"n":2000,"busy":false,"budget":5242880,"restored":false,"preservedExactPrior":true}
+{"n":1000,"busy":true,"budget":5242880,"restored":false,"preservedExactPrior":true}

@@ -1,0 +1,5 @@
+not-discovered-*.test.ts 1
+empty.test.ts 1
+skipped.test.ts 1
+failing.test.ts 1
+pass.test.ts 0

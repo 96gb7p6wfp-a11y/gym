@@ -1,0 +1,434 @@
+{
+  "browser": "151.0.7922.173",
+  "fixtureDate": "2026-11-28",
+  "readings": [
+    {
+      "source": "before",
+      "viewport": [
+        390,
+        844
+      ],
+      "build": "0bcb20ec8d4f8958329d245a7841ade40fd7c561b4b00faf4faacfac2037c4d6",
+      "preview": "About 55–80 min · estimate\n11 exercises · 20 sets",
+      "actual": {
+        "exercises": 11,
+        "sets": 29
+      },
+      "layout": {
+        "width": 390,
+        "viewportHeight": 844,
+        "documentWidth": 390,
+        "sheet": {
+          "x": 16,
+          "y": 296.515625,
+          "w": 358,
+          "h": 531.484375
+        },
+        "scrollPort": {
+          "x": 16,
+          "y": 350.515625,
+          "w": 358,
+          "h": 477.484375
+        },
+        "scrollContentWidth": 358,
+        "scrollClientWidth": 358,
+        "scrollContentHeight": 477,
+        "scrollClientHeight": 477,
+        "controls": [
+          {
+            "label": "Close",
+            "pressed": null,
+            "rect": {
+              "x": 320,
+              "y": 306.515625,
+              "w": 44,
+              "h": 44
+            }
+          },
+          {
+            "label": "Yes — fit to train",
+            "pressed": "true",
+            "rect": {
+              "x": 36,
+              "y": 511,
+              "w": 155,
+              "h": 52
+            }
+          },
+          {
+            "label": "Not quite",
+            "pressed": "false",
+            "rect": {
+              "x": 199,
+              "y": 511,
+              "w": 155,
+              "h": 52
+            }
+          },
+          {
+            "label": "Yes — already warmed up",
+            "pressed": "true",
+            "rect": {
+              "x": 36,
+              "y": 621,
+              "w": 155,
+              "h": 52
+            }
+          },
+          {
+            "label": "Not yet",
+            "pressed": "false",
+            "rect": {
+              "x": 199,
+              "y": 621,
+              "w": 155,
+              "h": 52
+            }
+          },
+          {
+            "label": "Start workout",
+            "pressed": null,
+            "rect": {
+              "x": 36,
+              "y": 752,
+              "w": 318,
+              "h": 52
+            }
+          }
+        ],
+        "summary": null
+      }
+    },
+    {
+      "source": "before",
+      "viewport": [
+        320,
+        568
+      ],
+      "build": "0bcb20ec8d4f8958329d245a7841ade40fd7c561b4b00faf4faacfac2037c4d6",
+      "preview": "About 55–80 min · estimate\n11 exercises · 20 sets",
+      "actual": {
+        "exercises": 11,
+        "sets": 29
+      },
+      "layout": {
+        "width": 320,
+        "viewportHeight": 568,
+        "documentWidth": 320,
+        "sheet": {
+          "x": 16,
+          "y": 16,
+          "w": 288,
+          "h": 536
+        },
+        "scrollPort": {
+          "x": 16,
+          "y": 70,
+          "w": 288,
+          "h": 482
+        },
+        "scrollContentWidth": 288,
+        "scrollClientWidth": 288,
+        "scrollContentHeight": 494,
+        "scrollClientHeight": 482,
+        "controls": [
+          {
+            "label": "Close",
+            "pressed": null,
+            "rect": {
+              "x": 250,
+              "y": 26,
+              "w": 44,
+              "h": 44
+            }
+          },
+          {
+            "label": "Yes — fit to train",
+            "pressed": "true",
+            "rect": {
+              "x": 34,
+              "y": 253.046875,
+              "w": 122,
+              "h": 52
+            }
+          },
+          {
+            "label": "Not quite",
+            "pressed": "false",
+            "rect": {
+              "x": 164,
+              "y": 253.046875,
+              "w": 122,
+              "h": 52
+            }
+          },
+          {
+            "label": "Yes — already warmed up",
+            "pressed": "true",
+            "rect": {
+              "x": 34,
+              "y": 355.046875,
+              "w": 122,
+              "h": 52
+            }
+          },
+          {
+            "label": "Not yet",
+            "pressed": "false",
+            "rect": {
+              "x": 164,
+              "y": 355.046875,
+              "w": 122,
+              "h": 52
+            }
+          },
+          {
+            "label": "Start workout",
+            "pressed": null,
+            "rect": {
+              "x": 34,
+              "y": 493.546875,
+              "w": 252,
+              "h": 52
+            }
+          }
+        ],
+        "summary": null
+      }
+    },
+    {
+      "source": "after",
+      "viewport": [
+        390,
+        844
+      ],
+      "build": "408031933334b90935f1fe7454eb65148b9e2308a40f198f4dabe235f379ddcf",
+      "preview": "About 55–80 min · estimate\n11 exercises · 20 sets",
+      "actual": {
+        "exercises": 11,
+        "sets": 20
+      },
+      "layout": {
+        "width": 390,
+        "viewportHeight": 844,
+        "documentWidth": 390,
+        "sheet": {
+          "x": 16,
+          "y": 111.28125,
+          "w": 358,
+          "h": 716.71875
+        },
+        "scrollPort": {
+          "x": 16,
+          "y": 165.28125,
+          "w": 358,
+          "h": 662.71875
+        },
+        "scrollContentWidth": 358,
+        "scrollClientWidth": 358,
+        "scrollContentHeight": 663,
+        "scrollClientHeight": 663,
+        "controls": [
+          {
+            "label": "Close",
+            "pressed": null,
+            "rect": {
+              "x": 320,
+              "y": 121.28125,
+              "w": 44,
+              "h": 44
+            }
+          },
+          {
+            "label": "Yes — fit to train",
+            "pressed": "true",
+            "rect": {
+              "x": 36,
+              "y": 325.765625,
+              "w": 155,
+              "h": 52
+            }
+          },
+          {
+            "label": "Not quite",
+            "pressed": "false",
+            "rect": {
+              "x": 199,
+              "y": 325.765625,
+              "w": 155,
+              "h": 52
+            }
+          },
+          {
+            "label": "Keep previewed workout",
+            "pressed": "true",
+            "rect": {
+              "x": 36,
+              "y": 391.765625,
+              "w": 179.3125,
+              "h": 48
+            }
+          },
+          {
+            "label": "Use original workout",
+            "pressed": "false",
+            "rect": {
+              "x": 36,
+              "y": 439.765625,
+              "w": 152.84375,
+              "h": 48
+            }
+          },
+          {
+            "label": "Yes — already warmed up",
+            "pressed": "true",
+            "rect": {
+              "x": 36,
+              "y": 545.765625,
+              "w": 155,
+              "h": 52
+            }
+          },
+          {
+            "label": "Not yet",
+            "pressed": "false",
+            "rect": {
+              "x": 199,
+              "y": 545.765625,
+              "w": 155,
+              "h": 52
+            }
+          },
+          {
+            "label": "Start workout",
+            "pressed": null,
+            "rect": {
+              "x": 36,
+              "y": 752,
+              "w": 318,
+              "h": 52
+            }
+          }
+        ],
+        "summary": "Deload — Lower B — Full Strength\n11 exercises · 20 working sets"
+      }
+    },
+    {
+      "source": "after",
+      "viewport": [
+        320,
+        568
+      ],
+      "build": "408031933334b90935f1fe7454eb65148b9e2308a40f198f4dabe235f379ddcf",
+      "preview": "About 55–80 min · estimate\n11 exercises · 20 sets",
+      "actual": {
+        "exercises": 11,
+        "sets": 20
+      },
+      "layout": {
+        "width": 320,
+        "viewportHeight": 568,
+        "documentWidth": 320,
+        "sheet": {
+          "x": 16,
+          "y": 16,
+          "w": 288,
+          "h": 536
+        },
+        "scrollPort": {
+          "x": 16,
+          "y": 70,
+          "w": 288,
+          "h": 482
+        },
+        "scrollContentWidth": 288,
+        "scrollClientWidth": 288,
+        "scrollContentHeight": 701,
+        "scrollClientHeight": 482,
+        "controls": [
+          {
+            "label": "Close",
+            "pressed": null,
+            "rect": {
+              "x": 250,
+              "y": 26,
+              "w": 44,
+              "h": 44
+            }
+          },
+          {
+            "label": "Yes — fit to train",
+            "pressed": "true",
+            "rect": {
+              "x": 34,
+              "y": 253.046875,
+              "w": 122,
+              "h": 52
+            }
+          },
+          {
+            "label": "Not quite",
+            "pressed": "false",
+            "rect": {
+              "x": 164,
+              "y": 253.046875,
+              "w": 122,
+              "h": 52
+            }
+          },
+          {
+            "label": "Keep previewed workout",
+            "pressed": "true",
+            "rect": {
+              "x": 34,
+              "y": 311.046875,
+              "w": 179.3125,
+              "h": 48
+            }
+          },
+          {
+            "label": "Use original workout",
+            "pressed": "false",
+            "rect": {
+              "x": 34,
+              "y": 359.046875,
+              "w": 152.84375,
+              "h": 48
+            }
+          },
+          {
+            "label": "Yes — already warmed up",
+            "pressed": "true",
+            "rect": {
+              "x": 34,
+              "y": 465.046875,
+              "w": 122,
+              "h": 52
+            }
+          },
+          {
+            "label": "Not yet",
+            "pressed": "false",
+            "rect": {
+              "x": 164,
+              "y": 465.046875,
+              "w": 122,
+              "h": 52
+            }
+          },
+          {
+            "label": "Start workout",
+            "pressed": null,
+            "rect": {
+              "x": 34,
+              "y": 701.171875,
+              "w": 252,
+              "h": 52
+            }
+          }
+        ],
+        "summary": "Deload — Lower B — Full Strength\n11 exercises · 20 working sets"
+      }
+    }
+  ]
+}

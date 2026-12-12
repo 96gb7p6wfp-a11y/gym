@@ -1,0 +1,66 @@
+{
+  "candidate": "69c29e7b76f53762a2181df99f15268dea65ca7f",
+  "unit": {
+    "tests": 928,
+    "pass": 928,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "uniqueBrowserCases": 523,
+  "shards": {
+    "browser-1": {
+      "expected": 88,
+      "unexpected": 0,
+      "skipped": 0,
+      "flaky": 0
+    },
+    "browser-2": {
+      "expected": 87,
+      "unexpected": 0,
+      "skipped": 0,
+      "flaky": 0
+    },
+    "browser-3": {
+      "expected": 87,
+      "unexpected": 0,
+      "skipped": 0,
+      "flaky": 0
+    },
+    "browser-4": {
+      "expected": 87,
+      "unexpected": 0,
+      "skipped": 0,
+      "flaky": 0
+    },
+    "browser-5": {
+      "expected": 87,
+      "unexpected": 0,
+      "skipped": 0,
+      "flaky": 0
+    },
+    "browser-6": {
+      "expected": 87,
+      "unexpected": 0,
+      "skipped": 0,
+      "flaky": 0
+    },
+    "targeted-repeated": {
+      "expected": 70,
+      "unexpected": 0,
+      "skipped": 0,
+      "flaky": 0
+    }
+  },
+  "targetedRepetitions": {
+    "an actually visited approved image remains available after an offline app reload": 10,
+    "touch navigation stays quiet while keyboard navigation retains a visible focus ring": 10,
+    "reach entry and measurement guide remain usable on a 320px iPhone": 10,
+    "reach entry and measurement guide remain usable on a 390px iPhone": 10,
+    "reach entry and measurement guide remain usable on a 430px iPhone": 10,
+    "strength history groups canonical copies and separates renamed, mode and jump-measurement variants": 10,
+    "native share contains the full backup and asks the user to verify the file": 10
+  },
+  "failures": []
+}

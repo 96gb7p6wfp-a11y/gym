@@ -1,0 +1,534 @@
+{
+  "comparison": "Unmodified PR14 vs repaired candidate, alternating separately served builds",
+  "quantiles": "Median (midpoint of center pair for even counts) and nearest-rank p95, milliseconds.",
+  "status": "complete",
+  "planned": 120,
+  "attempts": 120,
+  "successes": 120,
+  "environment": {
+    "start": "2026-12-11T17:06:29.013Z",
+    "browser": "151.0.7922.173",
+    "node": "v24.19.0",
+    "platform": "linux",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "logicalCpuCount": 3,
+    "quota": "200000 100000\n",
+    "options": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "deviceScaleFactor": 1,
+      "isMobile": true,
+      "hasTouch": true,
+      "locale": "en-GB",
+      "timezoneId": "Europe/Berlin",
+      "reducedMotion": "reduce",
+      "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+    },
+    "rounds": 20,
+    "delayMs": 1500,
+    "fixtures": {
+      "40": {
+        "hash": "66c80d9713a0d8b0036008181a83252a4ba4762f2b3fe5012b67e970af0fdf61",
+        "chars": 190206
+      },
+      "500": {
+        "hash": "31ae45a2581fbd51b796329d733dbb05644e6afcfd327c85a4520f1037e458d9",
+        "chars": 2223406
+      },
+      "1000": {
+        "hash": "d75b76d064c767a8422aa2534fed23c8ad37660ed9d0cfbe62a1a65796d7f0b7",
+        "chars": 4433406
+      }
+    },
+    "before": {
+      "htmlSha256": "85b899f4d100efa147e850b2be7774ea056ace9b91964161dda3c2a33092e3ef",
+      "cache": "0c12b755da157bd1ac30",
+      "sizes": {
+        "initial": 1350752,
+        "initialGzipEstimate": 388981,
+        "all": 2310366,
+        "assetInitial": [
+          "/assets/clsx-DRZxKiT_.js",
+          "/assets/createLucideIcon-BOEjABdp.js",
+          "/assets/index-C0CrPNNa.js",
+          "/assets/jsx-runtime-BqfDQeLH.js",
+          "/register-sw.js"
+        ]
+      },
+      "allScripts": 13
+    },
+    "fixed": {
+      "htmlSha256": "408031933334b90935f1fe7454eb65148b9e2308a40f198f4dabe235f379ddcf",
+      "cache": "e057b72f775c41e9e9be",
+      "sizes": {
+        "initial": 1138041,
+        "initialGzipEstimate": 335814,
+        "all": 2342476,
+        "assetInitial": [
+          "/assets/activities-DWDzO61D.js",
+          "/assets/clsx-DRZxKiT_.js",
+          "/assets/createLucideIcon-BOEjABdp.js",
+          "/assets/domain-wwJrKAIu.js",
+          "/assets/exercise-library-B8UIVJ_o.js",
+          "/assets/index-BiwY3q_-.js",
+          "/assets/jsx-runtime-BqfDQeLH.js",
+          "/assets/training-exposure-CU2LiWam.js",
+          "/assets/useAdaptiveLayout-5hT1wWvZ.js",
+          "/register-sw.js"
+        ]
+      },
+      "allScripts": 30
+    }
+  },
+  "groups": [
+    {
+      "workouts": 40,
+      "source": "before",
+      "attempts": 20,
+      "successes": 20,
+      "missingRounds": [],
+      "metrics": {
+        "cold": {
+          "n": 20,
+          "median": 952.6,
+          "p95": 1190.1
+        },
+        "warm": {
+          "n": 20,
+          "median": 385.5,
+          "p95": 483.3
+        },
+        "offline": {
+          "n": 20,
+          "median": 588.7,
+          "p95": 820.2
+        },
+        "delayed": {
+          "n": 20,
+          "median": 2048.7,
+          "p95": 2159.2
+        },
+        "complete": {
+          "n": 20,
+          "median": 119.0,
+          "p95": 151
+        },
+        "write": {
+          "n": 20,
+          "median": 21.2,
+          "p95": 25.4
+        }
+      },
+      "documentRequests": {
+        "cold": {
+          "1": 20
+        },
+        "warm": {
+          "1": 20
+        },
+        "offline": {
+          "0": 20
+        },
+        "delayed": {
+          "1": 20
+        }
+      }
+    },
+    {
+      "workouts": 40,
+      "source": "fixed",
+      "attempts": 20,
+      "successes": 20,
+      "missingRounds": [],
+      "metrics": {
+        "cold": {
+          "n": 20,
+          "median": 974.7,
+          "p95": 1234.8
+        },
+        "warm": {
+          "n": 20,
+          "median": 364.6,
+          "p95": 496.8
+        },
+        "offline": {
+          "n": 20,
+          "median": 528.2,
+          "p95": 776.8
+        },
+        "delayed": {
+          "n": 20,
+          "median": 512.4,
+          "p95": 621.4
+        },
+        "complete": {
+          "n": 20,
+          "median": 63.4,
+          "p95": 88.3
+        },
+        "write": {
+          "n": 20,
+          "median": 4.1,
+          "p95": 5.7
+        }
+      },
+      "documentRequests": {
+        "cold": {
+          "1": 20
+        },
+        "warm": {
+          "0": 20
+        },
+        "offline": {
+          "0": 20
+        },
+        "delayed": {
+          "0": 20
+        }
+      }
+    },
+    {
+      "workouts": 500,
+      "source": "before",
+      "attempts": 20,
+      "successes": 20,
+      "missingRounds": [],
+      "metrics": {
+        "cold": {
+          "n": 20,
+          "median": 1044.5,
+          "p95": 1401.6
+        },
+        "warm": {
+          "n": 20,
+          "median": 670.7,
+          "p95": 844.7
+        },
+        "offline": {
+          "n": 20,
+          "median": 874.7,
+          "p95": 1187.8
+        },
+        "delayed": {
+          "n": 20,
+          "median": 2396.8,
+          "p95": 2707.2
+        },
+        "complete": {
+          "n": 20,
+          "median": 339.3,
+          "p95": 399.6
+        },
+        "write": {
+          "n": 20,
+          "median": 143.3,
+          "p95": 191
+        }
+      },
+      "documentRequests": {
+        "cold": {
+          "1": 20
+        },
+        "warm": {
+          "1": 20
+        },
+        "offline": {
+          "0": 20
+        },
+        "delayed": {
+          "1": 20
+        }
+      }
+    },
+    {
+      "workouts": 500,
+      "source": "fixed",
+      "attempts": 20,
+      "successes": 20,
+      "missingRounds": [],
+      "metrics": {
+        "cold": {
+          "n": 20,
+          "median": 1023.8,
+          "p95": 1307.5
+        },
+        "warm": {
+          "n": 20,
+          "median": 531.8,
+          "p95": 720
+        },
+        "offline": {
+          "n": 20,
+          "median": 764.1,
+          "p95": 933.6
+        },
+        "delayed": {
+          "n": 20,
+          "median": 741.0,
+          "p95": 975.2
+        },
+        "complete": {
+          "n": 20,
+          "median": 149.5,
+          "p95": 195.5
+        },
+        "write": {
+          "n": 20,
+          "median": 28.1,
+          "p95": 52.9
+        }
+      },
+      "documentRequests": {
+        "cold": {
+          "1": 20
+        },
+        "warm": {
+          "0": 20
+        },
+        "offline": {
+          "0": 20
+        },
+        "delayed": {
+          "0": 20
+        }
+      }
+    },
+    {
+      "workouts": 1000,
+      "source": "before",
+      "attempts": 20,
+      "successes": 20,
+      "missingRounds": [],
+      "metrics": {
+        "cold": {
+          "n": 20,
+          "median": 1172.0,
+          "p95": 1432.9
+        },
+        "warm": {
+          "n": 20,
+          "median": 740.0,
+          "p95": 1080.6
+        },
+        "offline": {
+          "n": 20,
+          "median": 1111.3,
+          "p95": 1490.2
+        },
+        "delayed": {
+          "n": 20,
+          "median": 2511.4,
+          "p95": 2907.9
+        },
+        "complete": {
+          "n": 20,
+          "median": 557.6,
+          "p95": 742.2
+        },
+        "write": {
+          "n": 20,
+          "median": 226.4,
+          "p95": 355.1
+        }
+      },
+      "documentRequests": {
+        "cold": {
+          "1": 20
+        },
+        "warm": {
+          "1": 20
+        },
+        "offline": {
+          "0": 20
+        },
+        "delayed": {
+          "1": 20
+        }
+      }
+    },
+    {
+      "workouts": 1000,
+      "source": "fixed",
+      "attempts": 20,
+      "successes": 20,
+      "missingRounds": [],
+      "metrics": {
+        "cold": {
+          "n": 20,
+          "median": 1145.3,
+          "p95": 1289.1
+        },
+        "warm": {
+          "n": 20,
+          "median": 677.2,
+          "p95": 1136.7
+        },
+        "offline": {
+          "n": 20,
+          "median": 1063.5,
+          "p95": 1322.4
+        },
+        "delayed": {
+          "n": 20,
+          "median": 958.8,
+          "p95": 1269
+        },
+        "complete": {
+          "n": 20,
+          "median": 209.5,
+          "p95": 347.3
+        },
+        "write": {
+          "n": 20,
+          "median": 65.7,
+          "p95": 110.5
+        }
+      },
+      "documentRequests": {
+        "cold": {
+          "1": 20
+        },
+        "warm": {
+          "0": 20
+        },
+        "offline": {
+          "0": 20
+        },
+        "delayed": {
+          "0": 20
+        }
+      }
+    }
+  ],
+  "pairedDiagnostics": [
+    {
+      "workouts": 40,
+      "stage": "cold",
+      "n": 20,
+      "slowerPairedRounds": 9,
+      "medianPairedDeltaMs": -13.3
+    },
+    {
+      "workouts": 40,
+      "stage": "warm",
+      "n": 20,
+      "slowerPairedRounds": 7,
+      "medianPairedDeltaMs": -32.7
+    },
+    {
+      "workouts": 40,
+      "stage": "offline",
+      "n": 20,
+      "slowerPairedRounds": 3,
+      "medianPairedDeltaMs": -74.5
+    },
+    {
+      "workouts": 40,
+      "stage": "delayed",
+      "n": 20,
+      "slowerPairedRounds": 0,
+      "medianPairedDeltaMs": -1518.7
+    },
+    {
+      "workouts": 40,
+      "stage": "complete",
+      "n": 20,
+      "slowerPairedRounds": 0,
+      "medianPairedDeltaMs": -56.8
+    },
+    {
+      "workouts": 40,
+      "stage": "write",
+      "n": 20,
+      "slowerPairedRounds": 0,
+      "medianPairedDeltaMs": -17.5
+    },
+    {
+      "workouts": 500,
+      "stage": "cold",
+      "n": 20,
+      "slowerPairedRounds": 8,
+      "medianPairedDeltaMs": -33.9
+    },
+    {
+      "workouts": 500,
+      "stage": "warm",
+      "n": 20,
+      "slowerPairedRounds": 4,
+      "medianPairedDeltaMs": -137.4
+    },
+    {
+      "workouts": 500,
+      "stage": "offline",
+      "n": 20,
+      "slowerPairedRounds": 3,
+      "medianPairedDeltaMs": -86.9
+    },
+    {
+      "workouts": 500,
+      "stage": "delayed",
+      "n": 20,
+      "slowerPairedRounds": 0,
+      "medianPairedDeltaMs": -1637.9
+    },
+    {
+      "workouts": 500,
+      "stage": "complete",
+      "n": 20,
+      "slowerPairedRounds": 0,
+      "medianPairedDeltaMs": -193.0
+    },
+    {
+      "workouts": 500,
+      "stage": "write",
+      "n": 20,
+      "slowerPairedRounds": 0,
+      "medianPairedDeltaMs": -113.2
+    },
+    {
+      "workouts": 1000,
+      "stage": "cold",
+      "n": 20,
+      "slowerPairedRounds": 8,
+      "medianPairedDeltaMs": -51.5
+    },
+    {
+      "workouts": 1000,
+      "stage": "warm",
+      "n": 20,
+      "slowerPairedRounds": 4,
+      "medianPairedDeltaMs": -98.5
+    },
+    {
+      "workouts": 1000,
+      "stage": "offline",
+      "n": 20,
+      "slowerPairedRounds": 6,
+      "medianPairedDeltaMs": -70.1
+    },
+    {
+      "workouts": 1000,
+      "stage": "delayed",
+      "n": 20,
+      "slowerPairedRounds": 0,
+      "medianPairedDeltaMs": -1537.2
+    },
+    {
+      "workouts": 1000,
+      "stage": "complete",
+      "n": 20,
+      "slowerPairedRounds": 0,
+      "medianPairedDeltaMs": -340.1
+    },
+    {
+      "workouts": 1000,
+      "stage": "write",
+      "n": 20,
+      "slowerPairedRounds": 0,
+      "medianPairedDeltaMs": -167.7
+    }
+  ],
+  "errors": []
+}

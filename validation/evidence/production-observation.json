@@ -1,0 +1,29 @@
+{
+  "origin": "https://gym-kveq.vercel.app",
+  "/": {
+    "expected_sha256": "85b899f4d100efa147e850b2be7774ea056ace9b91964161dda3c2a33092e3ef",
+    "status": 200,
+    "sha256": "85b899f4d100efa147e850b2be7774ea056ace9b91964161dda3c2a33092e3ef",
+    "matches_baseline": true,
+    "observed_build_markers": [
+      "/assets/index-C0CrPNNa.js",
+      "/assets/index-CNSLksXh.css"
+    ],
+    "expected_build_markers": [
+      "/assets/index-C0CrPNNa.js",
+      "/assets/index-CNSLksXh.css"
+    ]
+  },
+  "/service-worker.js": {
+    "expected_sha256": "d5eb5c588becc65bf68cb2aa947b76c18a6b4ffff39fedb7194000992fa3636c",
+    "status": 200,
+    "sha256": "d5eb5c588becc65bf68cb2aa947b76c18a6b4ffff39fedb7194000992fa3636c",
+    "matches_baseline": true,
+    "observed_build_markers": [
+      "0c12b755da157bd1ac30"
+    ],
+    "expected_build_markers": [
+      "0c12b755da157bd1ac30"
+    ]
+  }
+}
