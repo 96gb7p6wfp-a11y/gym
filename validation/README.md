@@ -1,9 +1,11 @@
-# PR #14 reviewer verification
+# Setline redesign reviewer checks
 
-The validation branch pins a product commit in `CANDIDATE_SHA`. Its GitHub Actions workflow runs only on pushes to this branch. Product checks use a separate checkout at that exact commit. The validation branch and its workflow are outside the product PR.
+On this separate tooling branch, a push changing only the product SHA pin can trigger nine verification jobs and one reconciliation job. Creation of the branch is excluded. Production and the two product branches have no write steps in this workflow.
 
-The six browser shards use the candidate's Playwright configuration, including its two workers per shard. Each runner records the list of tests discovered, exit code, test statuses and attempts, with one execution per selected case. A separate job runs the seven targeted regression cases ten times each. All inputs are synthetic. Job artifacts include failure traces when available.
+After pushing the actual candidate to `codex/setline-athlete-redesign`, run `bash validation/run-redesign.sh <full-product-commit>` from the reviewer checkout. The command checks the remote product head, verified PR #14 ancestry, working tree and remote reviewer head before pushing only the new QA pin. The exact candidate and tested worktree are recorded in each job.
 
-The two benchmark jobs compare the fixed commit with the original PR #14 and the CI-only production main. Each pair uses one isolated Linux runner, the same browser binary and the same three deterministic fixtures as the previous audit. Fixture generation must reproduce the archived hashes before timing can start. The results include raw samples, browser/host details, number of attempts, median, nearest-rank p95, and raw and estimated gzip JavaScript sizes. Compare each pair within its own runner.
+The six shards use the candidate’s Playwright configuration. The complete unsharded discovery must equal the union of six observed reports, with no skipped, missing, retried or unexpectedly failing tests. A separate job repeats the new rest reactivation cases and prior mobile or asynchronous regression cases three times. Tests use synthetic records.
 
-A passing run requires the unit/build job, all six browser shards, the targeted repetition job and both benchmark jobs to succeed. Merge and production deployment require the owner's separate decision.
+The benchmark compares the verified PR #14 commit `69c29e7b76f53762a2181df99f15268dea65ca7f` with the redesign using the same browser and machine. For each of three historical workout counts (40, 500, 1,000), each of the two builds runs 20 times, alternating order. The workflow retains raw samples, verified fixture hashes, browser and host details, percentiles and bundle sizes.
+
+Look for `release-summary` in the workflow run. Review `tests.json`, `benchmark-redesign.json`, `benchmark-redesign.zh.md`, `build.sha256`, and `preview-observation.json`. The latter reports anonymous responses for the candidate-specific Vercel Preview homepage and worker. If `verified` is false, investigate the deployment status or use a separate permitted preview before sharing. A successful CI run alone does not assert anonymous preview availability.

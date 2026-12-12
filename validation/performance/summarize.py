@@ -1,7 +1,6 @@
 """Report every planned/current result separately and reject incomplete measurements."""
 from collections import Counter
 import hashlib
-import os
 import json
 from math import ceil
 from pathlib import Path
@@ -71,10 +70,10 @@ for size in history_sizes:
             pairs.append({'workouts':size, 'stage':stage, 'n':len(differences), 'slowerPairedRounds':sum(x>0 for x in differences),'medianPairedDeltaMs':round(median(differences),1)})
 finished=sum(g['successes'] for g in groups)
 attempts=sum(g['attempts'] for g in groups)
-summ={'comparison':('Production main' if os.environ.get('BENCHMARK_PAIR') == 'benchmark-main' else 'Unmodified PR14') + ' vs repaired candidate, alternating separately served builds', 'quantiles':'Median (midpoint of center pair for even counts) and nearest-rank p95, milliseconds.', 'status':'complete' if finished==120 else 'incomplete', 'planned':120, 'attempts':attempts,'successes':finished, 'environment':manifest,'groups':groups,'pairedDiagnostics':pairs,'errors':errors}
+summ={'comparison':'Verified PR 14 (69c29e7) vs redesign, alternating separately served builds', 'quantiles':'Median (midpoint of center pair for even counts) and nearest-rank p95, milliseconds.', 'status':'complete' if finished==120 else 'incomplete', 'planned':120, 'attempts':attempts,'successes':finished, 'environment':manifest,'groups':groups,'pairedDiagnostics':pairs,'errors':errors}
 (folder/'summary.json').write_text(json.dumps(summ,indent=2)+'\n')
 
-out=['# Setline release blocker performance results',
+out=['# Setline redesign performance results',
      '',f'{finished}/{attempts} recorded contexts finished from 120 planned. Both sites used the same deterministic synthetic bytes from the previous release audit. See logs/revisions.txt for worktree and built output SHA-256, and raw/manifest.json for browser, CPU quota, asset list and fixture hashes.',
      '', 'Numbers are milliseconds. Each cell shows the median / p95. The p95 is the nearest-rank estimate (19th ordered observation when n=20). No outliers, failed contexts or retries are silently removed. Per-metric sample sizes and any failing stage are recorded in summary.json.',
      '', '| Completed workouts | Build | Finished | Cold Today | Warm Today | Cached offline | Delayed document | Complete to frame | Complete to primary write |',
@@ -82,8 +81,8 @@ out=['# Setline release blocker performance results',
 for g in groups:
     values=['{} / {}'.format(format_value(g['metrics'][s]['median']), format_value(g['metrics'][s]['p95'])) for s in stages]
     out.append('| '+' | '.join([str(g['workouts']),g['source'],f"{g['successes']}/{g['attempts']}"]+values)+' |')
-out += ['', '## Bundle', '', '| JavaScript | Before | Fixed | Change |', '| --- | ---: | ---: | ---: |']
-for key,name in [('initial','Entry HTML references, raw bytes'),('initialGzipEstimate','Entry HTML references, gzip estimate bytes'),('all','All emitted JavaScript, raw bytes')]:
+out += ['', '## Bundle', '', '| Assets | Verified #14 | Redesign | Change |', '| --- | ---: | ---: | ---: |']
+for key,name in [('initial','Entry HTML references, raw bytes'),('initialGzipEstimate','Entry HTML references, gzip estimate bytes'),('all','All emitted JavaScript, raw bytes'),('allCss','All emitted CSS, raw bytes'),('cssGzipEstimate','All emitted CSS, gzip estimate bytes')]:
     a=manifest['before']['sizes'][key];b=manifest['fixed']['sizes'][key]
     out.append(f'| {name} | {a:,} | {b:,} | {b-a:+,} ({(b/a-1)*100:+.2f}%) |')
 out += ['', '## Interpretation', '', 'All conditions are local Linux Chromium 390×844 touch emulation with two independent origins, rotating workout counts and alternating source order within each round. Each historical workout has 20 completed working sets; each fixture includes one separate active workout. The measured page verifies the exact storage hash, count and active identity before navigating. Each trial has a fresh browser context, with the shared browser process kept running and a synthetic same-origin seed page left open. It is not a physical iPhone or fully terminated OS/browser startup.',

@@ -34,6 +34,9 @@ async function build(label, root, port){
   const js=[...files].filter(([p])=>p.endsWith('.js'));
   const sum=(arr,fn)=>arr.reduce((s,[p,b])=>s+fn(b),0);
   const sizes={initial:sum(js.filter(([p])=>initial.has(p)),b=>b.length),initialGzipEstimate:sum(js.filter(([p])=>initial.has(p)),b=>gzipSync(b).length),all:sum(js,b=>b.length),assetInitial:[...initial].sort()};
+  const css = [...files].filter(([p]) => p.endsWith('.css'));
+  sizes.allCss = sum(css, b => b.length);
+  sizes.cssGzipEstimate = sum(css, b => gzipSync(b).length);
   const origin='http://127.0.0.1:'+port, stats={documents:0,delay:0,fixture:40};
   const listener=http.createServer(async(req,res)=>{
     const p=new URL(req.url,origin).pathname;
@@ -154,6 +157,7 @@ try{
         const result=await sample(site,size,round);
         await fs.writeFile(path.join(outdir,[site.label,size,round].join('-')+'.json'),JSON.stringify(result,null,2));
         console.log(result.label,size,round,result.failure||Math.round(result.complete.ms));
+        if (result.failure) throw Error('Benchmark aborted after recorded failure: ' + result.failure.stage);
       }
     }
   }

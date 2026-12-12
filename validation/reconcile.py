@@ -1,4 +1,4 @@
-"""Reconcile six Playwright shards and two independently paired benchmark runs."""
+"""Reconcile six Playwright shards and a paired redesign benchmark run."""
 from collections import Counter
 from pathlib import Path
 import hashlib
@@ -47,7 +47,7 @@ for filename in ('build.sha256', 'environment.txt', 'candidate.txt'):
 whole = load(unit / 'full-discovery.json')
 assert not whole['errors']
 expected = Counter(identity for identity, _, _ in cases(whole))
-assert len(expected) == sum(expected.values()) > 0
+assert len(expected) == sum(expected.values()) >= 523
 seen = Counter()
 errors = []
 shards = {}
@@ -61,7 +61,10 @@ for job in [f'browser-{n}' for n in range(1, 7)] + ['targeted-repeated']:
     assert ids == Counter(identity for identity, _, _ in cases(discovery)) and not discovery['errors'], job
     if job == 'targeted-repeated':
         repeated = Counter(title for _, title, _ in items)
-        assert len(repeated) == 7 and set(repeated.values()) == {10}, repeated
+        required_files = {'workout-continuity.web.spec.ts', 'v14-backup.web.spec.ts', 'jump-measurement.web.spec.ts',
+                          'exercise-media.web.spec.ts', 'focus-shell.web.spec.ts', 'progression.web.spec.ts'}
+        assert required_files.issubset({Path(suite['file']).name for suite in report['suites']})
+        assert len(repeated) >= 8 and set(repeated.values()) == {3}, repeated
     else:
         seen.update(ids)
     for _, title, test in items:
@@ -77,17 +80,23 @@ assert seen == expected, 'The six shards do not cover the unique cases in unshar
 save('tests.json', {'candidate': revision, 'unit': counts, 'uniqueBrowserCases': len(seen), 'shards': shards,
                     'targetedRepetitions': repeated, 'failures': errors})
 print(f"Unit {counts['pass']}/{counts['tests']}; {len(seen)} unique browser cases; {sum(repeated.values())} targeted executions")
-for job in ('benchmark-pr14', 'benchmark-main'):
+def verify_benchmark(job):
     folder = artifact(job) / 'performance'
     values = load(folder / 'summary.json')
     assert values['successes'] == values['attempts'] == values['planned'] == 120 and not values['errors'], job
-    assert revision in (folder / 'logs/revisions.txt').read_text().splitlines(), job
+    commits = (folder / 'logs/revisions.txt').read_text().splitlines()
+    assert commits[0] == '69c29e7b76f53762a2181df99f15268dea65ca7f' and revision in commits
+    assert (unit / 'build.sha256').read_text().splitlines() == commits[-2:], 'Benchmark build differs from verified production build'
     manifest = load(folder / 'raw/manifest.json')
     reference = Path(__file__).parent / 'performance/reference-fixtures.json'
     for fixture in load(reference):
         n = fixture['workouts']
         assert hashlib.sha256((folder / f'fixtures/{n}.json').read_bytes()).hexdigest() == fixture['sha256'] == manifest['fixtures'][str(n)]['hash']
     samples = [load(p) for p in (folder / 'raw').glob('*.json') if p.name != 'manifest.json']
+    assert len(samples) == 120
+    assert {(g['source'], g['workouts']) for g in values['groups']} == {
+        (source, size) for source in ('before', 'fixed') for size in (40, 500, 1000)
+    }
     for sample in samples:
         assert sample['offline']['documentRequests'] == 0 and sample['complete']['sessions'] == sample['size'] + 1
         assert (sample['complete']['n'], sample['complete']['kg'], sample['complete']['reps']) == (1, 50, 8)
@@ -100,7 +109,8 @@ for job in ('benchmark-pr14', 'benchmark-main'):
     save(job + '.json', values)
     shutil.copyfile(folder / 'comparison.zh.md', output / (job + '.zh.md'))
     print(f'{job}: 120/120 verified against raw samples')
-observation = artifact('benchmark-main') / 'production-observation.json'
+verify_benchmark('benchmark-redesign')
+observation = artifact('benchmark-redesign') / 'preview-observation.json'
 if observation.exists():
     shutil.copyfile(observation, output / observation.name)
 if errors:

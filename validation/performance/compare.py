@@ -8,7 +8,7 @@ def comparison(folder):
     rows={(g['source'],g['workouts']):g for g in report['groups']}
     pairing={(x['stage'],x['workouts']):x for x in report['pairedDiagnostics']}
     stages=[('cold','首次启动'),('warm','热启动'),('offline','缓存离线启动'),('delayed','HTML 延迟 1500 ms'),('complete','完成组至反馈帧'),('write','完成组至本地主存储返回')]
-    lines=['# 修复前后性能核验','',f"共完成 {report['successes']}/{report['planned']} 次测量。原始 #14 和修复后的候选使用相同的三个历史夹具。下表单位为毫秒。每行的两列变动均是组间相减；配对差则是同一轮中修复版减去原版之后再取中位数。", '', '| 历史训练次数 | 阶段 | 原版中位数 / p95 | 修复后中位数 / p95 | 中位数差 | p95 差 | 配对差中位数 | 修复后较慢轮次 |','| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |']
+    lines=['# 设计改版性能核验','',f"共完成 {report['successes']}/{report['planned']} 次测量。已验收的 PR #14 与新设计使用相同的三组合成历史记录。下表单位为毫秒。每行的两列变动均是组间相减；配对差则是同一轮中新版减去已验收基线之后再取中位数。", '', '| 历史训练次数 | 阶段 | 基线中位数 / p95 | 新版中位数 / p95 | 中位数差 | p95 差 | 配对差中位数 | 新版较慢轮次 |','| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |']
     for n in (40,500,1000):
         for key,title in stages:
             before, after=(rows[(src,n)]['metrics'][key] for src in ('before','fixed'))

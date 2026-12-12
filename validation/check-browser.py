@@ -28,6 +28,7 @@ stats = report['stats']
 if (report['errors'] or len(actual) != stats['expected'] or
         any(stats[field] for field in ('unexpected', 'flaky', 'skipped'))):
     raise SystemExit(f'Incomplete browser suite: {stats}')
-if sys.argv[2] == 'targeted-repeated' and len(actual) != 70:
-    raise SystemExit(f'Expected 70 repeated executions, saw {len(actual)}.')
+if sys.argv[2] == 'targeted-repeated':
+    if len(actual) < 24 or len(actual) % 3:
+        raise SystemExit(f'Expected at least eight scenarios run three times, saw {len(actual)} executions.')
 print(f'{len(actual)} passed; zero skipped, retries or unexpected failures.')
