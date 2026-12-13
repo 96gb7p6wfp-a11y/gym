@@ -1,0 +1,26 @@
+name: Observe Setline production
+
+on:
+  push:
+    branches: [codex/setline-production-verification]
+    paths: [validation/production-expected.json]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 validation/observe-release.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: production-observation
+          path: validation/production-observed.json
+          if-no-files-found: error
+          retention-days: 30
