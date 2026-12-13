@@ -8,7 +8,7 @@
 .focused-stage-tools { display: flex; align-items: center; flex-shrink: 0; gap: 4px; }
 .focused-exercise .focused-exercise__text-action { min-width: 44px; min-height: 44px; padding: 0 8px; border-radius: 99px; color: var(--accent, #526c5f); font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; }
 .focused-stage-tools > .icon-button { display: grid; place-items: center; width: 44px; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--surface, #fffefa); color: var(--ink, #27312d); }
-.focused-exercise .focused-exercise-title { display: block; min-width: 0; margin: 0; text-align: center; }
+.focused-exercise .focused-exercise-title { display: block; min-width: 0; margin: 0; text-align: left; }
 .focused-exercise .focused-exercise__name { margin: 0; font-family: var(--font-display, ui-rounded, -apple-system, BlinkMacSystemFont, sans-serif); font-size: clamp(28px, 8vw, 32px); font-weight: 650; letter-spacing: -.045em; line-height: 1.12; overflow-wrap: anywhere; text-wrap: balance; }
 .focused-exercise .focused-exercise-benefit { max-width: 28em; margin: 9px auto 0; color: var(--sub, #65716a); font-size: 14px; line-height: 1.45; text-align: center; }
 
@@ -28,9 +28,9 @@
 .focused-pair__state { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .focused-pair > p { margin: 8px 0 0; color: var(--sub, #65716a); font-size: 12px; line-height: 1.4; text-align: center; }
 
-.focused-working-set { min-width: 0; margin-top: 24px; padding: 20px 18px 12px; border: 1px solid var(--line, #dbe2db); border-radius: 24px; background: var(--surface, #fffefa); box-shadow: var(--shadow-card, 0 6px 22px color-mix(in srgb, var(--ink, #27312d) 3%, transparent)); }
+.focused-working-set { min-width: 0; margin-top: 14px; padding: 16px 16px 8px; border: 1px solid var(--line, #dbe2db); border-radius: 24px; background: var(--surface, #fffefa); box-shadow: var(--shadow-card, 0 6px 22px color-mix(in srgb, var(--ink, #27312d) 3%, transparent)); }
 .focused-draft-suggestion { margin:8px 0 0; color:var(--sub); font-size:12px; line-height:1.4; }
-.focused-exercise__set-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0 0 16px; }
+.focused-exercise__set-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0 0 8px; }
 .focused-exercise__set-position { display: grid; gap: 5px; min-width: 0; }
 .focused-exercise__set-position > strong { color: var(--ink, #27312d); font-size: 16px; font-weight: 650; white-space: nowrap; }
 .focused-exercise__set-position > strong > span { color: var(--sub, #65716a); font-weight: 450; }
@@ -65,7 +65,7 @@
 /* No extra reading or geometry changes while the numeric keyboard is in use. */
 html[data-keyboard-open='true'] .focused-set-encouragement { display: none; }
 @keyframes set-cue-arrive { from { opacity: .4; transform: translateY(2px); } to { opacity: 1; transform: translateY(0); } }
-.focused-exercise__set-selector { display: flex; justify-content: center; gap: 8px; margin: 10px 0 0; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.focused-exercise__set-selector { display: flex; justify-content: safe center; gap: 8px; margin: 8px 0 0; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .focused-exercise__set-selector > button { display: grid; place-items: center; flex: 0 0 44px; min-width: 44px; min-height: 44px; padding: 8px; border: 0; border-radius: 50%; background: transparent; color: var(--sub, #65716a); font-size: 12px; font-weight: 550; }
 .focused-exercise__set-selector > button.is-current { background: var(--surface-soft, #e9eeea); color: var(--ink, #27312d); font-weight: 650; }
 .focused-exercise__set-selector > button.is-done { color: var(--accent, #526c5f); }
@@ -252,4 +252,51 @@ html[data-keyboard-open='true'] .focused-set-encouragement { display: none; }
       .focused-workout__navigator button[aria-pressed='true']:hover { background: var(--accent-soft); }
     }
   }
+}
+
+/* One working area for the target, inputs, confirmation and set positions. */
+.focused-exercise .focused-stage-topline { margin-bottom:6px; }
+.focused-jump {
+ display:inline-flex; align-items:center; justify-content:center; min-height:44px; min-width:44px;
+ gap:4px; padding:0; border:0; color:var(--accent); background:none; font-size:14px; font-weight:650;
+ font-variant-numeric:tabular-nums;
+}
+.focused-exercise-title + .small-note { margin-top:4px; font-size:.8125rem; }
+.focused-working-set.field-surface { border:0; box-shadow:none; border-radius:var(--radius-lg); }
+.focused-working-set .focused-exercise__set-position strong { white-space:normal; font-size:1.125rem; }
+.focused-exercise .focused-exercise__target { font-size:.8125rem; }
+.focused-working-set .focused-exercise__previous b { font-size:1.0625rem; }
+.focused-working-set .focused-set-controls { border-top:1px solid var(--line); gap:0; }
+.focused-working-set .focused-set-field + .focused-set-field { border-top:1px solid var(--line); }
+.focused-working-set .focused-number-stepper__actions button { border-radius:var(--control-radius); color:var(--ink); }
+.focused-exercise .focused-complete-set.btn:not(.secondary) {
+ background:#fff; color:#0a372a; border-radius:var(--control-radius); filter:none;
+}
+.focused-exercise .focused-complete-set.btn:disabled {
+ background:var(--surface-soft); color:var(--sub); opacity:1; box-shadow:inset 0 0 0 1px var(--line);
+}
+.focused-exercise__set-selector > button.is-current { box-shadow:inset 0 -3px var(--signal); border-radius:10px; }
+.focused-exercise .focused-exercise__set-selector > button.is-done { border-radius:10px; }
+.focused-movements { scroll-margin-block:calc(var(--app-safe-area-top) + 10px) 140px; }
+@media(min-height:651px) {
+ .focused-workout .focused-working-set { margin-top:14px; }
+ .focused-exercise .focused-complete-set.btn { margin-top:12px; }
+ .focused-exercise .focused-set-controls .set-input { font-size:clamp(28px,8.5vw,36px); }
+}
+@media(max-width:350px) {
+ .focused-exercise .focused-stage-topline { column-gap:2px; }
+ .focused-stage-tools { gap:0; }
+ .focused-jump { font-size:12px; gap:1px; }
+ .focused-jump svg { width:13px; }
+}
+
+@media(max-height:700px) {
+ .focused-working-set .focused-set-reference:has(.focused-exercise__previous) {
+   display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px;
+ }
+ .focused-set-reference button + button { grid-column:1/-1; }
+ .focused-exercise__previous + button.focused-reuse { min-width:44px; border-radius:var(--step-radius); background:var(--surface-soft); }
+ .focused-exercise__previous + button.focused-reuse > span { display:none; }
+ .focused-exercise__previous + button.focused-reuse svg { width:18px; height:18px; }
+ .focused-exercise .focused-set-controls .focused-set-field { padding-block:2px; }
 }

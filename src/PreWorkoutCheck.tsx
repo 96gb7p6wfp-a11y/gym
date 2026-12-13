@@ -1,3 +1,4 @@
+import { StepTrack } from './components/design';
 import { useRef, useState } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './components/ui';
@@ -45,7 +46,7 @@ export function PreWorkoutCheck({ date, name, disabled = false, guidanceLimited 
   }
   return <Dialog open onOpenChange={(open: boolean) => { if (!locked) onOpenChange(open); }}>
     <DialogContent className="app-dialog pre-workout-sheet">
-      <DialogHeader className=""><DialogTitle className="">Ready to Train?</DialogTitle><DialogDescription className="">{name}</DialogDescription></DialogHeader>
+      <DialogHeader className=""><StepTrack steps={resting ? 1 : 2} current={Number(fit !== null && decision !== null) + Number(!resting && warmedUp !== null)} /><DialogTitle className="">Ready to Train?</DialogTitle><DialogDescription className="">{name}</DialogDescription></DialogHeader>
       <p className="pre-workout__date">{new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}</p>
       <fieldset className="pre-workout__question"><legend>Feeling fit to train?</legend>
         <div role="group" aria-label="Feeling fit to train?">

@@ -1,15 +1,59 @@
-import type { ReactNode } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { useSyncExternalStore, type ReactNode } from 'react';
+import { Check, ChevronRight, Dumbbell, Volleyball, WifiOff, Wind } from 'lucide-react';
 import { TabsList, TabsTrigger } from './ui.jsx';
 
 type HeaderProps = { eyebrow?: string; title: string; subtitle?: ReactNode; action?: ReactNode; back?: ReactNode };
 
+function subscribeNetwork(change: () => void) {
+  window.addEventListener('online', change);
+  window.addEventListener('offline', change);
+  return () => {
+    window.removeEventListener('online', change);
+    window.removeEventListener('offline', change);
+  };
+}
+
+/** A connectivity hint only. Successful writes are reported by the session. */
+export function OfflineStatus() {
+  const online = useSyncExternalStore(subscribeNetwork, () => navigator.onLine);
+  return online ? null : <span className="offline-label" role="status"><WifiOff size={15} aria-hidden="true" />Offline</span>;
+}
+
+export function StepTrack({ steps, current }: { steps: number; current: number }) {
+  return <div className="step-track" aria-hidden="true">
+    {Array.from({ length: steps }, (_, index) => <span key={index} data-reached={index < current} />)}
+  </div>;
+}
+
+function Wordmark() {
+  return <span className="setline-wordmark">
+    <svg viewBox="0 0 24 20" aria-hidden="true" className="setline-sign">
+      <path d="M0 19 3 11H8L5 19ZM7 19 12 6H17L12 19ZM14 19 21 1H24L19 19Z" />
+    </svg>
+    Setline
+  </span>;
+}
+
+/** Lane markings stay outside the reading edge. No metric is encoded here. */
+export function SessionLines() {
+  return <svg className="session-lines" viewBox="0 0 170 190" fill="none" aria-hidden="true">
+    {[0, 12, 24, 36, 48, 60, 72].map(offset => <path key={offset}
+      transform={'translate(' + offset + ' 0)'} d="M92 -18 31 88Q-21 183 127 183H180" />)}
+  </svg>;
+}
+
+export function SessionMarker({ kind, complete = false }: { kind?: string; complete?: boolean }) {
+  const Icon = complete ? Check : kind === 'sport' ? Volleyball : kind === 'recovery' ? Wind : Dumbbell;
+  return <Icon size={18} aria-hidden="true" className="session-marker" />;
+}
+
 export function PageHeader({ eyebrow, title, subtitle, action, back }: HeaderProps) {
-  return <header className="page-header native-page-header">
-    <div className="page-masthead">{back ?? <span className="setline-wordmark">Setline<span aria-hidden="true">.</span></span>}{back ? <span className="setline-wordmark">Setline<span aria-hidden="true">.</span></span> : action && <div className="page-header-action">{action}</div>}</div>
+  return <header className={back ? 'page-header native-page-header' : 'page-header native-page-header page-header--root'}>
+    <div className="page-masthead">{back ?? <Wordmark />}{back ? <Wordmark /> : action && <div className="page-header-action">{action}</div>}</div>
     <div className="page-heading">
       {eyebrow && <p className="eyebrow">{eyebrow}</p>}
       <h1>{title}</h1>
+      <OfflineStatus />
       {subtitle && <p className="page-subtitle">{subtitle}</p>}
     </div>
   </header>;
@@ -49,14 +93,16 @@ export function SegmentedControl({ label, value, options, onChange }: {
   </div>;
 }
 
-export function MenuRow({ title, subtitle, icon, onClick, trailing }: {
+export function MenuRow({ title, subtitle, icon, onClick, trailing, current }: {
   title: string;
   subtitle?: string;
   icon?: ReactNode;
   onClick: () => void;
   trailing?: ReactNode;
+  current?: boolean;
 }) {
-  return <button aria-label={title} className="menu-row" type="button" onClick={onClick}>
+  return <button aria-label={title} aria-current={current ? 'page' : undefined} className="menu-row" type="button" onClick={onClick}>
+    {icon && <span className="menu-row-icon" aria-hidden="true">{icon}</span>}
     <span className="menu-row-copy"><strong>{title}</strong>{subtitle && <span>{subtitle}</span>}</span>
     <span className="menu-row-trailing">{trailing ?? <ChevronRight aria-hidden="true" size={18} />}</span>
   </button>;

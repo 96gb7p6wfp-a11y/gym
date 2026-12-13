@@ -157,3 +157,24 @@ for (const size of [{ width: 768, height: 1024 }, { width: 820, height: 1180 }, 
     })).toBe(true);
   });
 }
+
+test('compact movement shortcut preserves manual input and returns keyboard focus to the logger', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const before = await seed(page);
+  await weight(page, PRESS).fill('62.5');
+  await reps(page, PRESS).fill('7');
+  const shortcut = page.getByRole('button', { name: /^Choose exercise, / });
+  await shortcut.press('Enter');
+  await expect(page.locator('.focused-movements > summary')).toBeFocused();
+  await page.getByRole('button', { name: 'Train ' + ROW, exact: true }).press('Enter');
+  await expect(shortcut).toBeFocused();
+  await expect(weight(page, ROW)).toHaveValue('37.5');
+  await shortcut.tap();
+  await page.getByRole('button', { name: 'Train ' + PRESS, exact: true }).tap();
+  await expect(weight(page, PRESS)).toHaveValue('62.5');
+  await expect(reps(page, PRESS)).toHaveValue('7');
+  const after = await read(page);
+  expect(after.profile).toEqual(before.profile);
+  expect(after.sessions.find((row: { session: { id: string } }) => row.session.id === before.history.id)).toEqual(before.sessions[0]);
+  await expect(page.locator('.rest-floating')).toHaveCount(0);
+});

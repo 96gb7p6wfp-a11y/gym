@@ -115,3 +115,9 @@
 .plan-preview__sprint summary { display:flex; align-items:center; min-height:52px; color:var(--ink); font-size:14px; cursor:pointer; }
 .plan-preview__sprint p { margin:0 0 8px; color:var(--sub); font-size:13px; line-height:1.55; }
 .plan-preview__sprint .text-button { display:block; min-height:44px; text-align:left; }
+
+.workout-plan-preview-sheet .plan-preview__summary { gap:6px 12px; font-size:.875rem; color:var(--ink); font-weight:600; }
+.plan-preview__summary svg,.workout-plan-preview-sheet .plan-preview__number { color:var(--accent); }
+.workout-plan-preview-sheet .plan-preview__variant { border-radius:var(--control-radius); }
+.workout-plan-preview-sheet .plan-preview__variant button { border-radius:var(--step-radius); }
+.plan-preview__main .plan-preview__number { font-weight:650; font-variant-numeric:tabular-nums; }

@@ -15,7 +15,7 @@ async function train(page: Page) {
   await settleWithFrozenClock(page, () => expect(page.getByRole('region', { name: 'Current exercise', exact: true })).toBeVisible());
 }
 
-async function seed(page: Page) {
+async function seed(page: Page, appearance: 'light' | 'dark' = 'light') {
   await page.clock.install({ time: NOW });
   await page.clock.pauseAt(new Date(NOW.getTime() + 1000));
   await page.goto('/');
@@ -24,7 +24,7 @@ async function seed(page: Page) {
     equipmentLabel: 'QA machine', defaultKg: 60 });
   const plan = { ...DEFAULT_PROFILE.plan[0], name: 'Continuity QA workout', exercises: [movement], warmup: [], cooldown: [] };
   const profile = ProfileSchema.parse({ ...structuredClone(DEFAULT_PROFILE), restSeconds: 120,
-    appearance: 'light', presentationMode: 'athlete', timerSoundEnabled: true,
+    appearance, presentationMode: 'athlete', timerSoundEnabled: true,
     plan: DEFAULT_PROFILE.plan.map((day, i) => i === 0 ? plan : day) });
   const session = SessionSchema.parse(createSession(plan, 0, '2026-11-16', profile, []));
   session.startedAt = NOW.getTime();
@@ -54,6 +54,115 @@ async function freshPage(context: BrowserContext, elapsedMs = 0) {
   await train(page);
   return page;
 }
+
+const complete = (page: Page, set: number) => page.getByRole('button', { name: `Complete ${NAME} set ${set}`, exact: true });
+
+async function verifyReady(page: Page, before: string | null) {
+  await expect(page.locator('.rest-floating')).toHaveCount(0);
+  await expect(complete(page, 2)).toBeEnabled();
+  await expect(complete(page, 2)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(complete(page, 2)).toHaveCSS('opacity', '1');
+  await expect(page.getByRole('button', { name: `Ready for ${NAME} set 2` })).toHaveCount(0);
+  expect(await raw(page), 'ending a rest must never log or edit a set').toBe(before);
+  await complete(page, 2).tap();
+  await expect(complete(page, 3)).toBeDisabled();
+  await expect(page.locator('.rest-floating')).toHaveCount(1);
+  const saved = await record(page);
+  for (let attempt = 0; attempt < 9; attempt++) await complete(page, 3).dispatchEvent('click');
+  const { sessions } = await state(page);
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0].version).toBe(JSON.parse(before!).sessions[0].version + 1);
+  expect(sessions[0].session.exercises[0].logs.map((log: { done: boolean }) => log.done)).toEqual([true, true, false]);
+  expect(await record(page)).toEqual(saved);
+}
+
+test('Complete Set rearms at the rest deadline without a tap and consumes only one new intent', async ({ page }) => {
+  await seed(page, 'dark');
+  const before = await raw(page);
+  await expect(complete(page, 2)).not.toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await page.clock.fastForward(119_999);
+  await expect(page.locator('.rest-floating')).toContainText('00:01');
+  await expect(complete(page, 2)).toBeDisabled();
+  await page.clock.runFor(1);
+  await expect(page.getByRole('status', { name: 'Rest complete' })).toBeVisible();
+  await verifyReady(page, before);
+});
+
+test('Complete Set stays reachable above the rest result on a short touch screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await seed(page);
+  const before = await raw(page);
+  await page.clock.runFor(64);
+  await page.clock.fastForward(120_000);
+  await expect(complete(page, 2)).toBeEnabled();
+  await page.clock.runFor(64);
+  // A locator tap could auto-scroll a covered button. Check and hit the real
+  // on-screen coordinates before any gesture has moved the app.
+  const button = complete(page, 2);
+  const box = (await button.boundingBox())!;
+  const notice = (await page.getByRole('status', { name: 'Rest complete' }).boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(notice.y);
+  expect(await raw(page)).toBe(before);
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(complete(page, 3)).toBeDisabled();
+  expect((await state(page)).sessions[0].session.exercises[0].logs
+    .map((log: { done: boolean }) => log.done)).toEqual([true, true, false]);
+});
+
+test('Complete Set rearms on Skip without an obsolete alarm during the next rest', async ({ page }) => {
+  await seed(page);
+  const before = await raw(page);
+  await page.clock.fastForward(90_000);
+  await expect(complete(page, 2)).toBeDisabled();
+  await page.locator('.rest-floating').getByRole('button', { name: 'Skip rest' }).tap();
+  await verifyReady(page, before);
+  await page.clock.fastForward(30_000);
+  await expect(page.getByRole('status', { name: 'Rest complete' })).toHaveCount(0);
+  await expect(complete(page, 3)).toBeDisabled();
+});
+
+test('Complete Set follows the adjusted deadline, including an immediate reduction to zero', async ({ page }) => {
+  await seed(page);
+  const before = await raw(page);
+  await page.locator('.rest-floating').getByRole('button', { name: 'Add 15 seconds rest' }).tap();
+  await page.clock.fastForward(121_000);
+  await expect(complete(page, 2)).toBeDisabled();
+  await page.locator('.rest-floating').getByRole('button', { name: 'Reduce rest by 15 seconds' }).tap();
+  await page.clock.runFor(1);
+  await verifyReady(page, before);
+});
+
+test('Complete Set resolves a suspended rest on pageshow without another gesture', async ({ page }) => {
+  await seed(page);
+  const before = await raw(page);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  await page.clock.fastForward(180_000);
+  await expect(complete(page, 2)).toBeDisabled();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect(page.getByRole('status', { name: 'Rest complete' })).toContainText('Finished while you were away');
+  await verifyReady(page, before);
+});
+
+test('Complete Set rearms offline and a restored session resolves the following rest', async ({ page, context }) => {
+  await seed(page);
+  const before = await raw(page);
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await context.setOffline(true);
+  await page.clock.fastForward(120_000);
+  await verifyReady(page, before);
+  const saved = await raw(page);
+  await page.reload();
+  await train(page);
+  await expect(page.locator('.rest-floating')).toHaveCount(1);
+  await page.clock.fastForward(120_000);
+  await expect(page.getByRole('status', { name: 'Rest complete' })).toBeVisible();
+  await expect(complete(page, 3)).toBeEnabled();
+  expect(await raw(page)).toBe(saved);
+  await complete(page, 3).tap();
+  await expect.poll(async () => (await state(page)).sessions[0].session.exercises[0].logs
+    .map((log: { done: boolean }) => log.done)).toEqual([true, true, true]);
+});
 
 test('a fresh context explicitly restores the same rest deadline and Undo without duplicating sets or changing the plan', async ({ page, context }) => {
   const session = await seed(page);

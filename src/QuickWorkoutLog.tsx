@@ -209,7 +209,12 @@ function QuickExercise(props: QuickWorkoutLogProps & { exercise: FocusedExercise
   }
 
   return <section className="quick-exercise" aria-label={`Quick log ${exercise.name}`}>
-    <header><h2>{exercise.name}</h2><p>{exercise.target}{exercise.perSide ? ' per side' : ''}</p>
+    <header>
+      <div className="quick-exercise__heading">
+        <h2>{exercise.name}</h2>
+        <span aria-label="Sets completed">{exercise.logs.filter(set => set.done).length} / {exercise.logs.length}</span>
+      </div>
+      <p>{exercise.target}{exercise.perSide ? ' per side' : ''}</p>
       {exercise.equipmentLabel && <p className="quick-exercise__equipment">{exercise.equipmentLabel}</p>}
     </header>
     <div className={`quick-log-head${singleQuantity ? ' quick-log-head--single' : ''}`} aria-hidden="true">

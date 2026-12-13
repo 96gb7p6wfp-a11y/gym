@@ -169,7 +169,8 @@ interface TimerOptions {
   schedule: (callback: () => void, delay: number) => unknown;
   cancel: (handle: unknown) => void;
   play: (shouldPlay?: () => boolean) => Promise<boolean>;
-  onComplete: (result: RestCompletion) => void;
+  onElapsed?: (deadline: number) => void;
+  onComplete: (result: RestCompletion, deadline: number) => void;
 }
 
 /** The deadline, not a decrementing interval, is the source of truth. */
@@ -202,12 +203,15 @@ export class RestAlertTimer {
     // A callback minutes late should resolve elapsed rest, not sound a stale alarm.
     resumed = resumed || remaining < -5_000;
     const generation = this.generation;
+    // Logging is available at expiry even if Web Audio still needs permission.
+    const deadline = this.deadline;
+    this.options.onElapsed?.(deadline);
     const current = () => generation === this.generation && this.deadline !== null && this.enabled && !this.suspended && this.options.visible();
     const sound = this.enabled && !resumed ? this.options.play(current) : Promise.resolve(false);
     void sound.then(played => {
-      if (generation === this.generation && this.deadline !== null) this.options.onComplete({ audible: played, resumed: resumed || this.suspended || !this.options.visible() });
+      if (generation === this.generation && this.deadline !== null) this.options.onComplete({ audible: played, resumed: resumed || this.suspended || !this.options.visible() }, deadline);
     }).catch(() => {
-      if (generation === this.generation && this.deadline !== null) this.options.onComplete({ audible: false, resumed: resumed || this.suspended || !this.options.visible() });
+      if (generation === this.generation && this.deadline !== null) this.options.onComplete({ audible: false, resumed: resumed || this.suspended || !this.options.visible() }, deadline);
     });
   }
   dispose(): void { this.clear(); this.deadline = null; this.generation += 1; }

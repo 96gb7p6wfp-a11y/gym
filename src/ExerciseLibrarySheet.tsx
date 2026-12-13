@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './components/ui';
 import { ExerciseGuideBody, ExerciseGuidePanel } from './ExerciseGuide';
 import { ExerciseMedia } from './ExerciseMedia';
@@ -150,7 +150,13 @@ export function ExerciseLibrarySheet({ open, onOpenChange, onSelect, replacement
             <DialogDescription className="sr-only">{replacementFor ? 'Find a similar movement for your workout.' : quickAdd ? 'Search and add a movement directly. Technique guides are optional.' : 'Search movements and open a technique guide.'}</DialogDescription>
           </DialogHeader>
           <div className="exercise-library__search"><Search size={19} aria-hidden="true" />
-            <input type="search" aria-label="Search exercises" placeholder="Search exercises" value={query} onChange={event => { setQuery(event.target.value); setLimit(30); }} autoComplete="off" autoCorrect="off" spellCheck={false} />
+            <input type="search" enterKeyHint="search" aria-label="Search exercises" placeholder="Search exercises" value={query} onChange={event => { setQuery(event.target.value); setLimit(30); }} autoComplete="off" autoCorrect="off" spellCheck={false} />
+            {query && <button className="icon-button" type="button" aria-label="Clear exercise search"
+              onClick={event => {
+                setQuery('');
+                setLimit(30);
+                event.currentTarget.parentElement?.querySelector('input')?.focus({ preventScroll: true });
+              }}><X size={17} aria-hidden="true" /></button>}
           </div>
           <div className="exercise-library__tools">
             <div className="exercise-library__categories" role="group" aria-label="Exercise categories">{categories.map(value => <button key={value} type="button" aria-pressed={category === value} onClick={() => { setCategory(value); setLimit(30); }}>{value}</button>)}</div>

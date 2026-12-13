@@ -3,13 +3,15 @@ import { DEFAULT_REST_VOLUME, RestAlertTimer, RestChime, type RestCompletion } f
 
 // App-wide service survives tab navigation and sheet mounting/unmounting.
 const chime = new RestChime();
-export function useRestAudio({ enabled, endsAt, volume = DEFAULT_REST_VOLUME, onComplete }: {
+export function useRestAudio({ enabled, endsAt, volume = DEFAULT_REST_VOLUME, onElapsed, onComplete }: {
   enabled: boolean;
   endsAt: number | null;
   volume?: number;
-  onComplete: (result: RestCompletion) => void;
+  onElapsed: (deadline: number) => void;
+  onComplete: (result: RestCompletion, deadline: number) => void;
 }) {
-  const callback = React.useRef(onComplete); callback.current = onComplete;
+  const callback = React.useRef({ onElapsed, onComplete });
+  callback.current = { onElapsed, onComplete };
   const current = React.useRef({ enabled, endsAt }); current.current = { enabled, endsAt };
   const audioState = React.useSyncExternalStore(chime.subscribe, chime.getSnapshot, chime.getSnapshot);
   const timer = React.useRef<RestAlertTimer | null>(null);
@@ -19,10 +21,11 @@ export function useRestAudio({ enabled, endsAt, volume = DEFAULT_REST_VOLUME, on
       now: Date.now, visible: () => document.visibilityState === 'visible',
       schedule: (fn, delay) => window.setTimeout(fn, delay), cancel: handle => window.clearTimeout(handle as number),
       play: shouldPlay => chime.play({ shouldPlay }),
-      onComplete: result => {
+      onElapsed: deadline => callback.current.onElapsed(deadline),
+      onComplete: (result, deadline) => {
         try { if (!result.resumed && document.visibilityState === 'visible' && typeof navigator.vibrate === 'function') navigator.vibrate([100, 60, 100]); }
         catch { /* Optional haptics must never prevent timer completion. */ }
-        callback.current(result);
+        callback.current.onComplete(result, deadline);
       },
     });
     timer.current = instance;

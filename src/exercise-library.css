@@ -106,3 +106,10 @@
  .exercise-library__select:hover { background:var(--accent-soft); }
  .exercise-guide__research a:hover { background:var(--accent-soft); }
 }
+
+.exercise-library__index .exercise-library__search { border-radius:var(--control-radius); gap:8px; }
+.exercise-library__search input::-webkit-search-cancel-button { display:none; }
+.exercise-library__search .icon-button { flex:none; margin-right:-8px; color:var(--sub); }
+.exercise-library__index .exercise-library__categories button,.exercise-library__index .exercise-library__filter-toggle { border-radius:var(--step-radius); }
+.exercise-library__section .exercise-library__quick-add { border-radius:var(--control-radius); }
+.exercise-library__section .exercise-library__empty { text-align:left; color:var(--ink); }

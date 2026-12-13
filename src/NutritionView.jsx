@@ -405,12 +405,13 @@ function NutritionView({ bodyWeight: bodyWeight, athleteMode = true, personalPro
           </div>
         </> : <div className="nutrition-daily__welcome">
           <p className="nutrition-daily__eyebrow">Daily fuel</p>
-          <h2>Fuel your<br />performance.</h2>
-          <p>Start with your next meal.<br />Your daily log builds from here.</p>
+          <h2>Start your food log</h2>
+          <p>Use Quick entry for calories and protein, or log a full meal.</p>
           <span className="sr-only">No target set</span>
         </div>}
         {targets.calories === null && <button type="button" className="text-button nutrition-set-targets" onClick={() => setProfileOpen(true)}>Set daily targets<ChevronRight size={16} aria-hidden="true" /></button>}
       </section>
+      <div className="nutrition-log-dock"><button type="button" className="nutrition-quick-action" onClick={addQuickMeal}>Quick entry</button><button type="button" className="btn full nutrition-log-action" onClick={addMeal}><Plus size={19} aria-hidden="true" />Log meal</button></div>
       <MealRoutineCue date={selectedDate} mealSavedToken={mealSavedToken} onOpenRoutine={() => onOpenRoutine?.(selectedDate)} />
       <section className="nutrition-meals" aria-labelledby="nutrition-meals-heading">
         <div className="panel-heading"><h2 id="nutrition-meals-heading">{isToday ? 'Today’s meals' : 'Meals'}</h2>{mealsForDay.length > 0 && <span className="muted">{mealsForDay.length} logged</span>}</div>
@@ -424,7 +425,7 @@ function NutritionView({ bodyWeight: bodyWeight, athleteMode = true, personalPro
           </button>;
         }) : <div className="nutrition-empty"><p>{loaded ? 'No meals logged yet.' : 'Loading your meals…'}</p>{hasTargets && <span>Log a meal to see what’s left.</span>}</div>}
       </section>
-      <div className="nutrition-log-dock"><button type="button" className="nutrition-quick-action" onClick={addQuickMeal}>Quick entry</button><button type="button" className="btn full nutrition-log-action" onClick={addMeal}><Plus size={19} aria-hidden="true" />Log meal</button></div>
+
       <details className="nutrition-tools">
         <summary>Nutrition options<ChevronRight size={18} aria-hidden="true" /></summary>
         <div className="nutrition-tools__content">

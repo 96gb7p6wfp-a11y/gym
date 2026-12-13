@@ -104,3 +104,14 @@
 .performance-contact-values dd { margin:0; color:var(--ink); font-size:20px; font-weight:600; font-variant-numeric:tabular-nums; }
 .performance-volleyball-context > .performance-disclaimer + .performance-disclaimer { margin-top:8px; }
 .performance-advantage .performance-three-values dd { font-size:clamp(21px,6vw,29px); }
+
+.performance-details { gap:12px; }
+.performance-details .segmented-control { margin-bottom:4px; }
+.performance-details .performance-section { gap:16px; }
+.performance-section .performance-jump-card {
+ padding:18px; border-radius:var(--radius-lg); box-shadow:var(--shadow-card);
+}
+.performance-jump-card .performance-three-values { gap:10px; margin-top:16px; grid-template-columns:repeat(auto-fit,minmax(min(100%,4.5rem),1fr)); }
+.performance-jump-card .performance-three-values dd { font-size:clamp(20px,6.6vw,32px); overflow-wrap:anywhere; }
+.performance-details .performance-card-heading { flex-wrap:wrap; gap:6px; }
+.performance-section .performance-advantage { background:var(--accent-soft); box-shadow:none; }

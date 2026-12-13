@@ -43,7 +43,7 @@ import { AppUpdateNotice } from "./AppUpdateNotice";
 import { restAfterCompletedSet } from "./training-flow";
 import { TrainingExposureFields } from "./TrainingExposureFields";
 import './workout-flow.css';
-import { Search, History } from "lucide-react";
+import { Search, History, Pill, SlidersHorizontal, MessageSquareWarning } from "lucide-react";
 import { exercisePerformanceIdentity, areComparableExercises } from "./performance-insights";
 import { WorkoutCompletion } from "./WorkoutCompletion";
 import { getQuickWarmup, getSessionPreparation } from "./session-preparation";
@@ -63,7 +63,7 @@ import { RemindersPanel } from "./RemindersPanel";
 import { shortSessionName, workoutTitle } from "./presentation";
 import { formatPreviousSet, previousPerformance } from "./previous-performance";
 import { applyMasterReadiness, applyMasterClearance, applyTrainingGuidance, createVolleyballMasterPlan, getMasterProgramWeek, getMasterProgramPhase, masterWeekStart, masterScheduledEvents, masterPlannedMinutes, resolveMasterProgramPlan, createRecommendedMasterPlan, isMasterReadinessRequired, masterJumpContacts } from './volleyball-master-plan';
-import { PageHeader, BottomNavigation, SegmentedControl, MenuRow } from "./components/design";
+import { PageHeader, SessionMarker, SessionLines, BottomNavigation, SegmentedControl, MenuRow } from "./components/design";
 import { House, Ellipsis, UserRound, ArrowLeft, Upload, ShieldCheck } from "lucide-react";
 import { DataSettings } from "./DataSettings";
 import { ExtraActivities } from "./ExtraActivities";
@@ -170,7 +170,7 @@ import {
 function deferredScreen(loader, label) {
   const Screen = React.lazy(loader);
   return function DeferredScreen(props) {
-    return <React.Suspense fallback={<p className="small-note" role="status">{label}</p>}><Screen {...props} /></React.Suspense>;
+    return <React.Suspense fallback={<p className="small-note screen-loading" role="status">{label}</p>}><Screen {...props} /></React.Suspense>;
   };
 }
 // A lazy component rendered with open={false} would still load its chunk.
@@ -287,14 +287,13 @@ function GymApp({
   }
   function setRestEndsAt(deadline, owner = restOwner.current) {
     restOwner.current = deadline === null ? null : owner; saveRestOwner(restOwner.current);
+    setNow(Date.now());
     restDeadlineRef.current = deadline; setRestFinished(null); setRestDeadline(deadline);
     persistWorkoutControls();
   }
   function adjustRestBy(seconds) {
     void restAudio.unlock();
-    const timestamp = Date.now();
-    setNow(timestamp);
-    setRestEndsAt(adjustRestDeadline(restDeadlineRef.current, seconds, timestamp));
+    setRestEndsAt(adjustRestDeadline(restDeadlineRef.current, seconds));
   }
   function resumeWorkoutControls() {
     try {
@@ -307,11 +306,22 @@ function GymApp({
     } catch { toast('Your workout remains saved. The previous rest controls could not be restored.'); }
   }
   let [restSeconds, setRestSeconds] = React.useState(90);
+  // Only an expired or deliberately skipped rest releases the next set.
+  // Clearing a timer during Undo, restore or ownership transfer does not.
+  function finishRest(result = null, deadline = restDeadlineRef.current) {
+    if (deadline !== restDeadlineRef.current) return;
+    const owner = restOwner.current;
+    setRestEndsAt(null);
+    setRestFinished({ owner, skipped: !result, resumed: result?.resumed,
+      needsAudioTap: result && !result.resumed && profile.timerSoundEnabled !== false && !result.audible });
+  }
   const restAudio = useRestAudio({ enabled: profile.timerSoundEnabled !== false, volume: profile.timerSoundVolume ?? DEFAULT_REST_VOLUME, endsAt: restEndsAt,
-    onComplete: result => {
-      setRestEndsAt(null); setNow(Date.now());
-      setRestFinished({ resumed: result.resumed, needsAudioTap: !result.resumed && profile.timerSoundEnabled !== false && !result.audible });
-    } });
+    onElapsed: deadline => {
+      if (deadline === restDeadlineRef.current && restOwner.current) {
+        setRestFinished({ owner: restOwner.current, awaitingSound: true });
+      }
+    },
+    onComplete: finishRest });
   let [finishOpen, setFinishOpen] = React.useState(!1);
   let [finishMinutes, setFinishMinutes] = React.useState(``);
   let [watchCalories, setWatchCalories] = React.useState(``);
@@ -690,7 +700,8 @@ function GymApp({
     currentSession?.exercises.reduce((e, t) => e + t.logs.length, 0) ??
     selectedWorkingExercises.reduce((e, t) => e + t.sets, 0);
   let doneSets = currentSession ? completedSets(currentSession) : 0;
-  let restRemaining = restEndsAt === null ? 0 : Math.max(0, restEndsAt - now);
+  // A countdown must not read 00:00 in the last fractional second of rest.
+  const restRemaining = restEndsAt === null ? 0 : Math.ceil(Math.max(0, restEndsAt - now) / 1000) * 1000;
   function updateSession(e) {
     let t = sessionsRef.current.find(
       (e) => e.id === (editingHistoryId ?? activeSession?.id),
@@ -1858,7 +1869,9 @@ function GymApp({
               )}
 
               <section className={`session-card native-session ${currentSession ? 'session-card--active' : ''} ${editingHistoryId ? 'native-session--editing' : ''}`}>
-                <div className="native-session-overview"><p className="session-tag">{editingHistoryId ? 'Editing saved workout' : activeSession ? 'Session in progress' : `${WEEKDAYS[selectedDay]} · ${formatDate(selectedDate, true)}`}</p>
+                {!currentSession && <SessionLines />}
+                <div className="native-session-overview"><p className="session-tag">
+                  {!currentSession && <SessionMarker kind={selectedReferencePlan.kind} />}{editingHistoryId ? 'Editing saved workout' : activeSession ? 'Session in progress' : `${WEEKDAYS[selectedDay]} · ${formatDate(selectedDate, true)}`}</p>
                   <h2 className={workoutTitle(currentSession ?? selectedReferencePlan).length > 30 ? 'native-session-title--long' : undefined}>{workoutTitle(currentSession ?? selectedReferencePlan)}</h2>
                   {!currentSession && <p className="session-purpose-line">{getSessionPurpose(selectedReferencePlan, selectedDay).subtitle}</p>}
                   <p className="native-session-prescription">{currentSession ? currentSession.kind === 'sport' ? 'On court · reflect after training' : currentSession.kind === 'recovery' && !totalSets ? `${cooldownItems.filter(step => step.done).length} / ${cooldownItems.length} movements complete` : `${doneSets} / ${totalSets} sets complete`
@@ -1952,8 +1965,6 @@ function GymApp({
                 )}
               </section>
               {!currentSession && programOffer && <button type="button" className="program-review-row" onClick={reviewProgram}><span>{programOffer}</span><strong>Review plan<ChevronRight size={17} aria-hidden="true" /></strong></button>}
-              {activeSession && currentSession?.id === activeSession.id && profile.masterProgram?.revision === '13.1' && activeSession.programRevision !== '13.1' && <p className="master-contact-status">V13.1 applies to your next workout. This session keeps its original plan.</p>}
-              {activeSession && currentSession?.id === activeSession.id && profile.masterProgram?.revision === '9' && activeSession.programRevision !== '9' && <p className="master-contact-status">V9 applies to upcoming workouts. This session keeps its saved {activeSession.programRevision ? `V${activeSession.programRevision}` : 'original'} prescription.</p>}
               {!currentSession && masterSettings?.revision === '9' && selectedDate >= masterSettings.startDate && <>
                 {selectedDay === 6 && <SundayMatchSchedule date={selectedDate} match={getCalendarMatch(masterSettings, selectedDate)} disabled={!loaded || profileSaving || !!loadError}
                   readOnlyReason={selectedDate < today ? 'Past planning stays archived. Edit actual match activity in History.' : undefined} onSave={saveSundayMatch} />}
@@ -1998,6 +2009,7 @@ function GymApp({
                   onSet={updateSet} onDone={markSetDone} onTimer={toggleMovementTimer}
                   onUndoLast={undoLastSet}
                   lastCompletedTarget={lastSetReceipt.current?.sessionId === currentSession.id ? lastSetReceipt.current : undefined}
+                  resolvedRestOwner={restFinished?.owner}
                   canUndoLast={!!(lastSetReceipt.current?.sessionId === currentSession.id && currentSession.exercises.some(exercise => exercise.key === lastSetReceipt.current.exerciseKey && exercise.logs.some(log => log.id === lastSetReceipt.current.setId && log.done)))}
                   renderAllSets={(e, t) => (
                     <ExerciseTracker
@@ -2047,6 +2059,8 @@ function GymApp({
                     readiness={performance.data?.readiness.find(row => row.date === currentSession.date)} onReadiness={performance.saveReadiness}
                     disabled={saving || !!loadError} />
                   </SessionExerciseArea></>}
+                  {activeSession && currentSession?.id === activeSession.id && profile.masterProgram?.revision === '13.1' && activeSession.programRevision !== '13.1' && <p className="master-contact-status">V13.1 applies to your next workout. This session keeps its original plan.</p>}
+                  {activeSession && currentSession?.id === activeSession.id && profile.masterProgram?.revision === '9' && activeSession.programRevision !== '9' && <p className="master-contact-status master-contact-status--snapshot">V9 applies to upcoming workouts. This session keeps its saved {activeSession.programRevision ? `V${activeSession.programRevision}` : 'original'} prescription.</p>}
                 </React.Fragment>
               ) : (
                 <div className="planned-section">
@@ -2254,7 +2268,7 @@ function GymApp({
                       >{`+15 sec`}</button>
                       <button
                         className={`btn`}
-                        onClick={() => setRestEndsAt(null)}
+                        onClick={() => finishRest()}
                       >{`Skip rest`}</button>
                     </ReactJSX.Fragment>
                   )}
@@ -2451,13 +2465,12 @@ function GymApp({
                           {sessionKindLabel(e.kind)}
                         </span>
                         <span>
-                          {formatDate(e.date, !0)}
+                          {WEEKDAYS[e.day]} · {formatDate(e.date, !0)}
                           {` `}
                           {e.date.slice(0, 4)}
                         </span>
                       </div>
-                      <h2>{workoutTitle(e)}</h2>
-                      <p>{WEEKDAYS[e.day]}</p>
+                      <div className="history-title"><h2>{workoutTitle(e)}</h2><ChevronRight size={18} aria-hidden="true" /></div>
                       <div className={`history-metrics`}>
                         <span>
                           <Clock3 size={15} />
@@ -2563,26 +2576,26 @@ function GymApp({
           {moreView === `menu` && <div className="more-menu">
             <AppUpdateNotice activeWorkout={!!activeSession} onOpenSettings={() => openSettings(`data`)} />
             <BackupReminder onOpen={() => openSettings(`data`)} />
-            <section className="native-menu-section"><h2>Daily</h2><div className="menu-group"><MenuRow title="Nutrition" subtitle="Meals & daily targets" onClick={() => setTab('nutrition')} /><MenuRow title="Routine" subtitle="Supplements & medication" onClick={() => setMoreView('routine')} /></div></section>
-            <section className="native-menu-section"><h2>Training</h2><div className="menu-group"><MenuRow title="Training plan" icon={<ListChecks />} onClick={openPlan} /><MenuRow title="Training preferences" onClick={() => setPreferencesOpen(true)} /><MenuRow title="My workouts" icon={<Dumbbell />} onClick={() => setMoreView('workouts')} /><MenuRow title="Exercise library" icon={<Search />} onClick={() => setLibraryOpen(true)} /></div></section>
+            <section className="native-menu-section"><h2>Daily</h2><div className="menu-group"><MenuRow title="Nutrition" icon={<Utensils />} subtitle="Meals & daily targets" onClick={() => setTab('nutrition')} /><MenuRow title="Routine" icon={<Pill />} subtitle="Supplements & medication" onClick={() => setMoreView('routine')} /></div></section>
+            <section className="native-menu-section"><h2>Training</h2><div className="menu-group"><MenuRow title="Training plan" icon={<ListChecks />} onClick={openPlan} /><MenuRow title="Training preferences" icon={<SlidersHorizontal />} onClick={() => setPreferencesOpen(true)} /><MenuRow title="My workouts" icon={<Dumbbell />} onClick={() => setMoreView('workouts')} /><MenuRow title="Exercise library" icon={<Search />} onClick={() => setLibraryOpen(true)} /></div></section>
             <section className="native-menu-section"><h2>Body & Progress</h2><div className="menu-group"><MenuRow title="History" icon={<History />} onClick={() => { setProgressView('history'); setTab('progress'); }} /><MenuRow title="Body weight" icon={<Activity />} onClick={() => { setNutritionAction('weight'); setTab('nutrition'); }} />{athleteMode && <MenuRow title="Jump tests" icon={<ChartColumn />} onClick={() => { setPerformanceAction('log-jump'); setProgressView('details'); setTab('progress'); }} />}</div></section>
-            <section className="native-menu-section"><h2>Data & Settings</h2><div className="menu-group"><MenuRow title="Settings" onClick={openSettings} />{!athleteMode && <MenuRow title="Advanced athlete tools" subtitle="Jump tests, effort & sport planning" onClick={async () => { if (await saveProfile({ ...profile, presentationMode: `athlete` }, { notify: false })) { setProgressView(`details`); setTab(`progress`); } }} />}<MenuRow title="Report a problem" onClick={() => setSupportOpen(true)} /><MenuRow title="Import activities" subtitle="Strava, Adidas Running & watch exports" icon={<Upload />} onClick={() => setImportOpen(true)} /><MenuRow title="Backup & data" icon={<ShieldCheck />} onClick={() => openSettings(`data`)} /><MenuRow title="Install Setline" icon={<House />} onClick={() => setInstallOpen(true)} /></div></section>
+            <section className="native-menu-section"><h2>Data & Settings</h2><div className="menu-group"><MenuRow title="Settings" icon={<Settings2 />} onClick={openSettings} />{!athleteMode && <MenuRow title="Advanced athlete tools" icon={<Zap />} subtitle="Jump tests, effort & sport planning" onClick={async () => { if (await saveProfile({ ...profile, presentationMode: `athlete` }, { notify: false })) { setProgressView(`details`); setTab(`progress`); } }} />}<MenuRow title="Report a problem" icon={<MessageSquareWarning />} onClick={() => setSupportOpen(true)} /><MenuRow title="Import activities" subtitle="Strava, Adidas Running & watch exports" icon={<Upload />} onClick={() => setImportOpen(true)} /><MenuRow title="Backup & data" icon={<ShieldCheck />} onClick={() => openSettings(`data`)} /><MenuRow title="Install Setline" icon={<House />} onClick={() => setInstallOpen(true)} /></div></section>
             {importOpen && <ActivityImport bodyWeight={profile.bodyWeight} records={activityRecords} onImport={importExtraActivities} disabled={!loaded} open={importOpen} onOpenChange={setImportOpen} hideLauncher />}
           </div>}
           <ExerciseLibrarySheet open={libraryOpen} onOpenChange={setLibraryOpen} onSelect={() => {}} browseOnly />
         </TabsContent>
       </main>
       {restEndsAt !== null && (
-        <div className={`rest-floating`}>
+        <div className="rest-floating" role="group" aria-label="Rest timer">
           <Timer size={18} />
           <span>{`Rest`}</span>
           <strong>{formatElapsedTime(restRemaining)}</strong>
           <button aria-label="Reduce rest by 15 seconds" onClick={() => adjustRestBy(-15)}>−15</button>
           <button aria-label="Add 15 seconds rest" onClick={() => adjustRestBy(15)}>+15</button>
-          <button onClick={() => setRestEndsAt(null)} aria-label="Skip rest">Skip</button>
+          <button onClick={() => finishRest()} aria-label="Skip rest">Skip</button>
         </div>
       )}
-      {restFinished && <section className="rest-finished" role="status" aria-label="Rest complete">
+      {restFinished && !restFinished.awaitingSound && !restFinished.skipped && <section className="rest-finished" role="status" aria-label="Rest complete">
         <Check size={21} aria-hidden="true" /><div><strong>Rest complete</strong><span>{restFinished.resumed ? 'Finished while you were away.' : restFinished.needsAudioTap ? 'Sound needs a tap.' : 'Ready when you are.'}</span></div>
         {restFinished.needsAudioTap && <button type="button" className="text-button" onClick={() => { openSettings(`appearance`); setTimeout(() => document.querySelector('.timer-sound-settings')?.scrollIntoView({ block: 'start' }), 0); }}>Check sound</button>}
         <button type="button" className="icon-button" aria-label="Dismiss rest complete" onClick={() => setRestFinished(null)}><X size={18} /></button>
@@ -2789,6 +2802,7 @@ function GymApp({
           <AppearanceSettings value={profile.appearance ?? 'system'} disabled={profileSaving} onChange={appearance => saveProfile({ ...profile, appearance }, { notify: false })} />
             </>}
             data={<>
+          <DataSettings beforeExport={flushAllWrites} onReplace={replaceLocalData} />
           <PwaUpdateControl onBeforeReload={async () => {
             if (guidanceDirty) throw new Error('Save or discard your training guidance edits before updating.');
             if (settingsDraft.bodyWeight !== profile.bodyWeight || settingsDraft.restSeconds !== profile.restSeconds) {
@@ -2799,7 +2813,7 @@ function GymApp({
           }} activeWorkout={!!activeSession} disabled={!loaded || profileSaving || saving} />
           <SetupRecovery beforeExport={flushAllWrites} onReplace={replace => replaceLocalData(replace, { preserveRest: true })}
             activeWorkout={!!activeSession} initiallyOpen={recoveryOpen} disabled={profileSaving || saving} />
-          <DataSettings beforeExport={flushAllWrites} onReplace={replaceLocalData} />
+
           <SupportPrivacy />
           <button
             className={`text-button`}

@@ -106,3 +106,15 @@
  .exercise-guide__content .exercise-guide__technique { padding:15px 13px; }
  .exercise-guide__content .exercise-guide__steps { gap:14px; }
 }
+
+.exercise-guide__content .exercise-guide__sections { border-radius:var(--control-radius); }
+.exercise-guide__content .exercise-guide__sections button { border-radius:var(--step-radius); }
+.exercise-guide__content .exercise-guide__steps li::before {
+ color:var(--accent); background:var(--accent-soft); font-weight:650; border-radius:8px;
+}
+.exercise-guide__steps li:nth-child(3) strong { color:var(--accent); }
+.exercise-guide__principles {
+ display:grid; gap:12px; padding:16px; margin-block:14px; background:var(--surface-soft); border-radius:var(--control-radius);
+}
+.exercise-guide__content .exercise-guide__principles section { gap:8px; margin:0; border:0; padding:0; }
+.exercise-guide__content .exercise-guide__research a { border-radius:var(--control-radius); min-height:44px; }
