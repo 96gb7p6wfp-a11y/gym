@@ -142,11 +142,18 @@ for (const size of [{ width: 768, height: 1024 }, { width: 820, height: 1180 }, 
   test(`active workout responds to actual ${size.width}×${size.height} window width and enlarged text without overflow`, async ({ page }, testInfo) => {
     await page.setViewportSize(size);
     await seed(page, size.width === 1024 ? 'dark' : 'light');
-    if (size.width < 1024) await expect(navigator(page)).not.toBeVisible();
-    else await expect(navigator(page)).toBeVisible();
+    const shortcut = page.getByRole('button', { name: /^Choose exercise,/ });
+    if (size.width < 1024) {
+      await expect(navigator(page)).not.toBeVisible();
+      await expect(shortcut).toBeVisible();
+    } else {
+      await expect(navigator(page)).toBeVisible();
+      await expect(shortcut).toBeHidden();
+    }
     await page.screenshot({ path: testInfo.outputPath(`workout-${size.width}-${size.height}.png`), fullPage: true });
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     await expect(navigator(page)).not.toBeVisible();
+    await expect(shortcut).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const complete = page.getByRole('button', { name: `Complete ${PRESS} set 1`, exact: true });
     await complete.scrollIntoViewIfNeeded();

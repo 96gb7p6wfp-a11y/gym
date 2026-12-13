@@ -414,6 +414,7 @@ export function FocusedWorkout({ sessionId, editing = false, exercises, now, pre
         onLoadIncrementChange={onLoadIncrementChange} sessions={sessions} date={date} context={context} /> : <>
       <section className="focused-exercise" aria-label="Current exercise" ref={exerciseCard}>
         <div className="focused-stage-topline">
+          {allDone ? <span className="focused-finished" role="status" aria-label="All sets complete"><Check size={16} aria-hidden="true" />All sets complete</span> :
           <button type="button" className="focused-jump" aria-label={'Choose exercise, ' + (exerciseIndex + 1) + ' of ' + exercises.length}
             onClick={() => {
               setMovementsOpen(true);
@@ -423,9 +424,9 @@ export function FocusedWorkout({ sessionId, editing = false, exercises, now, pre
                 list?.scrollIntoView({ block: 'start' });
               });
             }}>
-            {allDone ? 'Complete' : (exerciseIndex + 1) + ' / ' + exercises.length}
+            {exerciseIndex + 1} / {exercises.length}
             <ChevronDown size={16} aria-hidden="true" />
-          </button>
+          </button>}
           <div className="focused-stage-tools">
             {!completionReady && !log.done && <button type="button" className="focused-exercise__text-action"
               onClick={() => armSet(exercise.key, log.id)}
@@ -608,7 +609,6 @@ export function FocusedWorkout({ sessionId, editing = false, exercises, now, pre
       </details>
       {nextExercise && <p className="focused-workout__next">{pair && findTrainingPair(exercises, nextExercise.key)?.startIndex === pair.startIndex
         ? pair.kind === 'superset' && (anticipated?.setIndex ?? 0) >= pair.pairedRounds ? 'Extra standalone set' : `Next in pair · round ${anticipated?.round}` : 'Up next'}<span>{nextExercise.name}</span></p>}
-      {allDone && <p className="focused-workout__finished" role="status">All sets complete. Finish when you’re ready.</p>}
       </>}
       </div>
       </div>

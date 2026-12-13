@@ -141,7 +141,7 @@ html[data-keyboard-open='true'] .focused-set-encouragement { display: none; }
 .focused-movements__list small { color: var(--sub, #65716a); font-size: 11px; }
 .focused-workout .focused-workout__next { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 16px 6px 0; padding-bottom: 9px; color: var(--sub, #65716a); font-size: 11px; }
 .focused-workout__next > span { color: var(--ink, #27312d); font-size: 14px; font-weight: 550; letter-spacing: -.01em; text-align: right; }
-.focused-workout__finished { margin: 16px 0 0; color: var(--accent, #526c5f); font-size: 13px; line-height: 1.5; }
+.focused-stage-topline .focused-finished { display:inline-flex; align-items:center; gap:4px; color:var(--accent); font-weight:600; }
 .focused-workout button:focus-visible, .focused-workout summary:focus-visible { outline: 2px solid var(--accent, #526c5f); outline-offset: 3px; }
 @media (max-width: 359px) {
   .focused-stage-topline { margin-bottom: 12px; }
@@ -241,7 +241,8 @@ html[data-keyboard-open='true'] .focused-set-encouragement { display: none; }
     .focused-workout__exercise-copy strong { font-size: .875rem; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
     .focused-workout__exercise-copy small { font-size: .75rem; line-height: 1.4; color: var(--sub); overflow-wrap: anywhere; }
     .focused-workout__section-label { margin: 16px 8px 8px; color: var(--sub); font-size: .75rem; font-weight: 600; line-height: 1.45; }
-    .focused-workout__main .focused-movements { display: none; }
+    .focused-workout__main :is(.focused-movements,.focused-jump) { display:none; }
+    .focused-workout__main .focused-stage-tools { margin-inline-start:auto; }
     .focused-workout__main .focused-stage-topline { margin-bottom: 12px; }
     .focused-workout__main .focused-exercise-title { text-align: left; }
     .focused-workout__main .focused-exercise__name { font-size: clamp(1.75rem, 3vw, 2rem); text-wrap: pretty; }

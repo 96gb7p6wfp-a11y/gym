@@ -145,9 +145,13 @@ test('Complete Set resolves a suspended rest on pageshow without another gesture
 });
 
 test('Complete Set rearms offline and a restored session resolves the following rest', async ({ page, context }) => {
+  // Finish first installation before the fixture reloads the document. An
+  // interrupted initial worker download is covered separately by native-offline.
+  await page.goto('/');
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await seed(page);
   const before = await raw(page);
-  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state)).toBe('activated');
   await context.setOffline(true);
   await page.clock.fastForward(120_000);
   await verifyReady(page, before);
