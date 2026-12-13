@@ -248,7 +248,9 @@ test('an oversized backup is rejected before any existing records are replaced',
   const { storage, client } = fixture();
   await client.request('/api/tracker', { action: 'session', session: workout(), expectedVersion: 0 });
   const saved = storage.getItem(STORAGE_KEY);
-  assert.throws(() => client.importBackup(' '.repeat(10 * 1024 * 1024 + 1)), /smaller than 10 MB/);
+  assert.throws(() => client.importBackup(' '.repeat(10 * 1024 * 1024 + 1)), /not valid JSON/);
+  assert.equal(storage.getItem(STORAGE_KEY), saved);
+  assert.throws(() => client.importBackup(JSON.stringify({ value: 'x'.repeat(10 * 1024 * 1024) })), /10 MiB/);
   assert.equal(storage.getItem(STORAGE_KEY), saved);
 });
 

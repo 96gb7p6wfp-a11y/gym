@@ -1,3 +1,4 @@
+import { StepTrack } from './components/design';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './components/ui';
@@ -58,7 +59,7 @@ export function Onboarding({ open, initialPreferences, editing = false, disabled
   }
   return <Dialog open={open} onOpenChange={(next: boolean) => { if (editing && !locked) onOpenChange?.(next); }}>
     <DialogContent className="app-dialog onboarding-dialog" showCloseButton={editing} onEscapeKeyDown={(event: { preventDefault(): void }) => { if (!editing) event.preventDefault(); }} onInteractOutside={(event: { preventDefault(): void }) => event.preventDefault()}>
-      <DialogHeader className=""><p className="onboarding-edition">{editing ? 'Your training preferences' : 'Welcome to Setline'} · {step + 1} of 3</p>
+      <DialogHeader className=""><StepTrack steps={3} current={step + 1} /><p className="onboarding-edition">{editing ? 'Your training preferences' : 'Welcome to Setline'} · {step + 1} of 3</p>
         <DialogTitle className="">{step === 0 ? 'What brings you here?' : step === 1 ? 'Where are you starting?' : 'Make it fit your life'}</DialogTitle>
         <DialogDescription className="">{step === 0 ? 'Choose a starting point. You can change this later.' : step === 1 ? 'We’ll keep your starting plan comfortable and easy to edit.' : 'No personal measurements needed. Your data stays on this device.'}</DialogDescription>
       </DialogHeader>

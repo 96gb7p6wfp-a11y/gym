@@ -105,9 +105,22 @@ for (const width of [320, 390, 430]) {
     });
     const entry = await openEntry(page);
     const close = entry.getByRole('button', { name: 'Close', exact: true });
-    const closeBox = (await close.boundingBox())!;
-    expect(closeBox.height).toBeGreaterThanOrEqual(44);
-    expect(closeBox.y).toBeGreaterThanOrEqual(47);
+    // Measure the settled sheet. Its entrance transform can give CDP's corner
+    // coordinates fractional differences even for an exactly 44px button.
+    await entry.evaluate(sheet => Promise.all(sheet.getAnimations().map(animation => animation.finished)).then(() => undefined));
+    const target = await close.evaluate(button => {
+      const box = button.getBoundingClientRect();
+      const cx = box.left + box.width / 2;
+      const cy = box.top + box.height / 2;
+      // Check the center and each edge of the circular control for clipping or overlays.
+      const points = [[cx, cy], [box.left + 0.5, cy], [box.right - 0.5, cy], [cx, box.top + 0.5], [cx, box.bottom - 0.5]];
+      return { width: box.width, height: box.height, top: box.top,
+        reachable: points.every(([x, y]) => button.contains(document.elementFromPoint(x, y))) };
+    });
+    expect(target.width).toBeGreaterThanOrEqual(44);
+    expect(target.height).toBeGreaterThanOrEqual(44);
+    expect(target.top).toBeGreaterThanOrEqual(47);
+    expect(target.reachable).toBe(true);
     await entry.getByLabel('Standing reach in centimetres', { exact: true }).fill('235');
     await entry.getByLabel('Standing-jump touch in centimetres', { exact: true }).fill('310');
     await entry.locator('summary').filter({ hasText: 'How to measure' }).click();

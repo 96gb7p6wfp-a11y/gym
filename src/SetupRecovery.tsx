@@ -1,5 +1,6 @@
+import { readBackupFile } from './backup-size';
 import { useEffect, useRef, useState } from 'react';
-import { applySetupRecovery, cancelSetupRecovery, MAX_BACKUP_BYTES, previewSetupRecovery, type SetupRecoveryPreview } from './storage';
+import { applySetupRecovery, cancelSetupRecovery, previewSetupRecovery, type SetupRecoveryPreview } from './storage';
 import type { SetupRecoveryScope } from './setup-recovery';
 import './setup-recovery.css';
 
@@ -22,7 +23,16 @@ export function SetupRecovery({ beforeExport, onReplace, activeWorkout = false, 
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (initiallyOpen) setOpen(true); }, [initiallyOpen]);
+  const review = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!initiallyOpen) return;
+    setOpen(true);
+    const frame = requestAnimationFrame(() => {
+      review.current?.querySelector('summary')?.focus({ preventScroll: true });
+      review.current?.scrollIntoView({ block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [initiallyOpen]);
   // A cancelled, replaced or unmounted review cannot remain actionable through
   // an old callback. Its potentially large backup text is released too.
   useEffect(() => () => { if (preview) cancelSetupRecovery(preview.token); }, [preview]);
@@ -40,7 +50,7 @@ export function SetupRecovery({ beforeExport, onReplace, activeWorkout = false, 
     setScope(next); setPreview(null); setError(''); setMessage('');
   }
 
-  return <details className="setup-recovery" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+  return <details ref={review} className="setup-recovery" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>Recover settings or training plan</summary>
     <section aria-label="Setup recovery" aria-busy={busy}>
       <p>Your current app address is <code>{window.location.origin}</code>. Preview and production addresses have separate browser data. This app cannot read or automatically restore settings on your other address or iPhone installation.</p>
@@ -62,8 +72,7 @@ export function SetupRecovery({ beforeExport, onReplace, activeWorkout = false, 
           if (!chosen) return;
           setPreview(null); setFile(null);
           void action(async () => {
-            if (chosen.size > MAX_BACKUP_BYTES) throw new Error('Choose a backup smaller than 10 MB.');
-            const text = await chosen.text();
+            const text = await readBackupFile(chosen);
             const reviewed = previewSetupRecovery(text, scope);
             setFile({ name: chosen.name, text }); setPreview(reviewed);
           });

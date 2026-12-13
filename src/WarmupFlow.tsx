@@ -1,3 +1,4 @@
+import { StepTrack } from './components/design';
 import { useLayoutEffect, useRef } from 'react';
 import { Check, ChevronDown, RefreshCw } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './components/ui';
@@ -54,12 +55,11 @@ export function WarmupFlow({ open, onOpenChange, plan, items, override, disabled
   }
   return <Dialog open={open} onOpenChange={(next: boolean) => { if (!disabled) onOpenChange(next); }}>
     <DialogContent className="app-dialog warmup-flow-sheet">
-      <DialogHeader className="warmup-flow__header"><DialogTitle className="">Warm-up</DialogTitle><DialogDescription className="">{presentation.title.replace('Preparation', 'quick prep')} · {presentation.duration}</DialogDescription></DialogHeader>
+      <DialogHeader className="warmup-flow__header">{quick.length > 0 && <StepTrack steps={quick.length} current={override ? quick.length : completed} />}<DialogTitle className="">Warm-up</DialogTitle><DialogDescription className="">{presentation.title.replace('Preparation', 'quick prep')} · {presentation.duration}</DialogDescription></DialogHeader>
       <p className="warmup-flow__intro">{plan.kind === 'recovery' ? 'Ease into movement at your own pace.' : plan.programRevision === '13.1' && quick.length === 0 ? 'Preparation is already part of this easy session. Complete rest is also an option.' : plan.programRevision && quick.some(item => /bike|dynamic mobility/i.test(item.name) && /min/.test(item.target)) ? 'One easy preparation sequence. Finish ready, not tired.' : '30–60 sec easy movement, then these drills.'}</p>
       {quick.length > 0 && <ol className="warmup-flow__steps" aria-label="Quick warm-up exercises">{quick.map((item, index) => renderStep(item, index))}</ol>}
       <p className="warmup-flow__ramp">{presentation.rampUp}</p>
       <div className="warmup-flow__progress" role="status" aria-label="Warm-up progress">{override ? 'Warmed up elsewhere' : quick.length === 0 ? 'No preparation checklist needed' : ready ? 'Quick prep complete' : `${completed} of ${quick.length} completed`}</div>
-      {quick.length > 0 && <div className="warmup-flow__progress-track" aria-hidden="true"><span style={{ width: `${completed / quick.length * 100}%` }} /></div>}
       {items.length > 0 && <details className="warmup-flow__full"><summary>Full preparation<small>{extra.length ? `${extra.length} more drills` : 'Saved routine'}</small><ChevronDown size={16} aria-hidden="true" /></summary><p>{extra.length ? 'Your saved routine, alongside the quick prep above. Use more preparation when needed.' : 'Your saved routine is shown above. Open a drill’s details for its full instructions.'}</p>{extra.length > 0 && <ol className="warmup-flow__steps" aria-label="Additional preparation exercises">{extra.map((item, index) => renderStep(item, index, true))}</ol>}{!override && <button type="button" className="text-button warmup-flow__elsewhere" disabled={disabled} onClick={onOverride}>I warmed up elsewhere</button>}</details>}
       <div className="warmup-flow__actions"><button type="button" className="btn full" disabled={disabled} onClick={onStart}>Start workout</button>{quick.length > 0 && !ready && !override && <button type="button" className="text-button warmup-flow__skip" disabled={disabled} onClick={onSkip}>Skip warm-up</button>}</div>
     </DialogContent>

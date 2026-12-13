@@ -1,3 +1,4 @@
+import { SessionLines } from './components/design';
 import { Check } from 'lucide-react';
 import { completedSets, estimatedCalories as loggedVolume, sessionDuration } from './domain';
 import { formatWorkoutDuration, getWorkoutAchievements } from './workout-achievements';
@@ -31,13 +32,16 @@ export function WorkoutCompletion({ session, sessions, onDone, onStretch, volley
   const { highlight, newRecordCount } = achievements;
 
   return <section className="workout-completion" aria-label="Workout complete summary" data-has-records={newRecordCount > 0}>
-    <header className="workout-completion__heading"><span aria-hidden="true"><Check size={21} strokeWidth={2} /></span><h2>{recoveryOnly ? 'Recovery complete' : session.kind === 'sport' ? 'Training recorded' : 'Workout complete'}</h2></header>
-    <p className="workout-completion__session">{session.name}</p>
-    <div className={`workout-completion__metrics${newRecordCount ? ' workout-completion__metrics--records' : ''}`}>
-      <div role="group" aria-label="Training duration"><strong>{formatWorkoutDuration(duration)}</strong><span>{duration > 0 ? 'Training duration' : 'Duration not recorded'}</span></div>
-      {recoveryOnly ? <div role="group" aria-label="Recovery movements checked"><strong>{number(checkedMovements)}</strong><span>{checkedMovements === 1 ? 'Movement checked' : 'Movements checked'}</span></div>
-        : (session.kind !== 'sport' || sets > 0) && <div role="group" aria-label="Completed sets"><strong>{number(sets)}</strong><span>Sets completed</span></div>}
-      {newRecordCount > 0 && <div className="workout-completion__metric--record" role="group" aria-label="New personal records"><strong>{number(newRecordCount)}</strong><span>{newRecordCount === 1 ? 'Personal record' : 'Personal records'}</span></div>}
+    <div className="workout-completion__result field-surface">
+      <SessionLines />
+      <header className="workout-completion__heading"><span aria-hidden="true"><Check size={21} strokeWidth={2} /></span><h2>{recoveryOnly ? 'Recovery complete' : session.kind === 'sport' ? 'Training recorded' : 'Workout complete'}</h2></header>
+      <p className="workout-completion__session">{session.name}</p>
+      <div className={`workout-completion__metrics${newRecordCount ? ' workout-completion__metrics--records' : ''}`}>
+        <div role="group" aria-label="Training duration"><strong>{formatWorkoutDuration(duration)}</strong><span>{duration > 0 ? 'Training duration' : 'Duration not recorded'}</span></div>
+        {recoveryOnly ? <div role="group" aria-label="Recovery movements checked"><strong>{number(checkedMovements)}</strong><span>{checkedMovements === 1 ? 'Movement checked' : 'Movements checked'}</span></div>
+          : (session.kind !== 'sport' || sets > 0) && <div role="group" aria-label="Completed sets"><strong>{number(sets)}</strong><span>Sets completed</span></div>}
+        {newRecordCount > 0 && <div className="workout-completion__metric--record" role="group" aria-label="New personal records"><strong>{number(newRecordCount)}</strong><span>{newRecordCount === 1 ? 'Personal record' : 'Personal records'}</span></div>}
+      </div>
     </div>
     {highlight && <div className="workout-completion__highlight" aria-label="Today’s highlight">
       <span>Today’s highlight</span><h3>{highlight.name}</h3><strong>{highlight.valueLabel}</strong>

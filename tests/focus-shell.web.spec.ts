@@ -132,14 +132,18 @@ test('a workout keyboard keeps inputs and completion reachable without implicitl
 
 test('touch navigation stays quiet while keyboard navigation retains a visible focus ring', async ({ page }) => {
   const today = page.getByRole('tab', { name: 'Today', exact: true });
+  const train = page.getByRole('tab', { name: 'Train', exact: true });
   await today.tap();
   await expect(page.locator('html')).toHaveAttribute('data-input-modality', 'pointer');
-  expect(await today.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('none');
+  await expect(today).toHaveCSS('outline-style', 'none');
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('html')).toHaveAttribute('data-input-modality', 'keyboard');
-  const focused = page.locator('.app-nav [role="tab"]:focus');
-  await expect(focused).toHaveCount(1);
-  expect(await focused.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('solid');
+  await expect(train).toBeFocused();
+  await expect(train).toHaveCSS('outline-style', 'solid');
+  await expect(train).toHaveCSS('outline-width', '2px');
+  await today.tap();
+  await expect(today).toBeFocused();
+  await expect(today).toHaveCSS('outline-style', 'none');
 });
 
 test('all-set controls fit a small phone for loaded, timed and measured exercises without sideways scrolling', async ({ page }) => {

@@ -1,6 +1,7 @@
+import { readBackupFile } from './backup-size';
 import { useEffect, useRef, useState } from 'react';
 import { Copy, Download, Share2, Upload } from 'lucide-react';
-import { exportBackup, exportRecovery, hasPreviousRestoreCopy, importBackup, MAX_BACKUP_BYTES, previewBackup, previousRestoreCopy, resetLocalData, type BackupPreview } from './storage';
+import { exportBackup, exportRecovery, hasPreviousRestoreCopy, importBackup, previewBackup, previousRestoreCopy, resetLocalData, type BackupPreview } from './storage';
 import { backupReminderDue, clearBackupStatus, confirmExternalBackup, dismissBackupReminder, invalidateBackupConfirmation, readBackupStatus, recordBackupAction, writeBackupStatus, type BackupStatus } from './backup-status';
 import './data-settings.css';
 
@@ -105,24 +106,7 @@ export function DataSettings({ beforeExport, onReplace }: {
     <section className="data-settings" aria-label="Your local data" aria-busy={busy}>
       <h3>Your data</h3>
       <p className="small-note">Workouts, your plan, and nutrition stay on this device. Export a backup before clearing browser data or moving to another phone.</p>
-      <dl className="data-settings__status" aria-label="Backup status">
-        <div><dt>Storage location</dt><dd>This browser on this device · local storage</dd></div>
-        <div><dt>Last known export action</dt><dd>{backupStatus.value.lastExportAction ? `${backupStatus.value.lastExportAction.method === 'download-requested' ? 'Download requested' : 'Sharing completed'} · ${new Date(backupStatus.value.lastExportAction.at).toLocaleString()}` : 'No export action recorded in this browser'}</dd></div>
-        <div><dt>External file check</dt><dd>{backupStatus.value.externalCopyConfirmedAt ? `You confirmed a saved file · ${new Date(backupStatus.value.externalCopyConfirmedAt).toLocaleString()}` : 'No saved file confirmed by you'}</dd></div>
-      </dl>
-      <p className="small-note">A download or completed share does not prove a file is safely stored. Open the file in Files, Downloads, or your chosen storage before confirming. Setline cannot independently verify it and has no automatic cloud backup.</p>
-      <button className="text-button data-settings__copy" type="button" disabled={busy} onClick={() => {
-        const remembered = backupStatus.update(current => confirmExternalBackup(current));
-        setFailed(false); setMessage(remembered ? 'Your file check was recorded. This is your confirmation; Setline cannot verify external storage.' : 'Your file check could not be remembered on this browser. Keep the backup file in a safe place.');
-      }}>I checked my saved backup file</button>
-      {!backupStatus.available && <p className="small-note">Backup-status storage is unavailable. Export and check your file; these status dates may not persist.</p>}
-      <p className="small-note">This copy of Setline runs at <code className="data-settings__origin">{window.location.origin}</code>. Another website address has separate records, even if it looks like the same app.</p>
-      <button className="text-button data-settings__copy" type="button" disabled={busy} onClick={() => void action(async () => {
-        if (!navigator.clipboard?.writeText) throw new Error('Copy is unavailable here. Touch and hold the address above to select it.');
-        await navigator.clipboard.writeText(window.location.origin);
-        setFailed(false); setMessage('App address copied.');
-      })}><Copy size={16} /> Copy app address</button>
-      <div className="backup-buttons">
+      <div className="backup-buttons data-settings__actions">
         <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => void action(async () => {
           await flush();
           download(exportBackup(), `setline-backup-${new Date().toISOString().slice(0, 10)}.json`);
@@ -143,25 +127,13 @@ export function DataSettings({ beforeExport, onReplace }: {
         })}><Share2 size={16} /> Save to Files / share</button>}
         <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => fileInput.current?.click()}><Upload size={16} /> Import backup</button>
       </div>
-      <details className="data-settings__transfer">
-        <summary>Move to another device or website</summary>
-        <ol>
-          <li>Export a backup from this device and this exact app address.</li>
-          <li>Confirm the JSON file is visible in Files or Downloads. Keep a second copy somewhere safe.</li>
-          <li>Open Setline at the intended address on the destination device. Different website addresses, browsers, and devices have separate storage.</li>
-          <li>Choose Import backup, review its date and record counts, then confirm Restore backup. Restore replaces the destination records; export them first if needed.</li>
-          <li>Check your plan and history on the destination before relying on it. Keep the original device and its data until you are satisfied.</li>
-        </ol>
-        <p className="small-note">Setline does not copy data between website addresses automatically or clear the original copy. Backup-status dates stay with this browser and are not proof of a file on another device.</p>
-      </details>
       <input ref={fileInput} type="file" accept=".json,application/json" aria-label="Restore Setline backup" hidden disabled={busy} onChange={async (event) => {
         const file = event.target.files?.[0];
         event.target.value = '';
         setPending(null);
         if (!file) return;
         await action(async () => {
-          if (file.size > MAX_BACKUP_BYTES) throw new Error('Choose a backup smaller than 10 MB.');
-          const text = await file.text();
+          const text = await readBackupFile(file);
           const preview = previewBackup(text);
           setFailed(false); setMessage('');
           setPending({ name: file.name, text, preview });
@@ -205,6 +177,34 @@ export function DataSettings({ beforeExport, onReplace }: {
         download(exportRecovery(), 'setline-recovery.json');
         setFailed(false); setMessage('Recovery download requested. Check Files or Downloads.');
       })}>Export recovery copy</button>}
+      <dl className="data-settings__status" aria-label="Backup status">
+        <div><dt>Storage location</dt><dd>This browser on this device · local storage</dd></div>
+        <div><dt>Last known export action</dt><dd>{backupStatus.value.lastExportAction ? `${backupStatus.value.lastExportAction.method === 'download-requested' ? 'Download requested' : 'Sharing completed'} · ${new Date(backupStatus.value.lastExportAction.at).toLocaleString()}` : 'No export action recorded in this browser'}</dd></div>
+        <div><dt>External file check</dt><dd>{backupStatus.value.externalCopyConfirmedAt ? `You confirmed a saved file · ${new Date(backupStatus.value.externalCopyConfirmedAt).toLocaleString()}` : 'No saved file confirmed by you'}</dd></div>
+      </dl>
+      <p className="small-note">A download or completed share does not prove a file is safely stored. Open the file in Files, Downloads, or your chosen storage before confirming. Setline cannot independently verify it and has no automatic cloud backup.</p>
+      <button className="text-button data-settings__copy" type="button" disabled={busy} onClick={() => {
+        const remembered = backupStatus.update(current => confirmExternalBackup(current));
+        setFailed(false); setMessage(remembered ? 'Your file check was recorded. This is your confirmation; Setline cannot verify external storage.' : 'Your file check could not be remembered on this browser. Keep the backup file in a safe place.');
+      }}>I checked my saved backup file</button>
+      {!backupStatus.available && <p className="small-note">Backup-status storage is unavailable. Export and check your file; these status dates may not persist.</p>}
+      <p className="small-note">This copy of Setline runs at <code className="data-settings__origin">{window.location.origin}</code>. Another website address has separate records, even if it looks like the same app.</p>
+      <button className="text-button data-settings__copy" type="button" disabled={busy} onClick={() => void action(async () => {
+        if (!navigator.clipboard?.writeText) throw new Error('Copy is unavailable here. Touch and hold the address above to select it.');
+        await navigator.clipboard.writeText(window.location.origin);
+        setFailed(false); setMessage('App address copied.');
+      })}><Copy size={16} /> Copy app address</button>
+      <details className="data-settings__transfer">
+        <summary>Move to another device or website</summary>
+        <ol>
+          <li>Export a backup from this device and this exact app address.</li>
+          <li>Confirm the JSON file is visible in Files or Downloads. Keep a second copy somewhere safe.</li>
+          <li>Open Setline at the intended address on the destination device. Different website addresses, browsers, and devices have separate storage.</li>
+          <li>Choose Import backup, review its date and record counts, then confirm Restore backup. Restore replaces the destination records; export them first if needed.</li>
+          <li>Check your plan and history on the destination before relying on it. Keep the original device and its data until you are satisfied.</li>
+        </ol>
+        <p className="small-note">Setline does not copy data between website addresses automatically or clear the original copy. Backup-status dates stay with this browser and are not proof of a file on another device.</p>
+      </details>
       <button className="text-button backup-delete" type="button" disabled={busy} onClick={() => void action(async () => {
         if (!window.confirm('Delete all local workouts, nutrition, custom plans and the pre-restore safety copy? This cannot be undone. Export a backup first.')) return;
         if (onReplace) await onReplace(deleteLocalData);

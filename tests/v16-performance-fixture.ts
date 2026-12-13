@@ -2,7 +2,7 @@ import { DEFAULT_PROFILE, ExerciseSchema, ProfileSchema, SessionSchema, createSe
 import { defaultReminderState } from '../src/reminders.ts';
 
 /** Synthetic fixtures belong only in isolated test contexts, never real data. */
-export function performanceFixture(completedSets: 1000 | 5000 | 10000, now = new Date()) {
+export function performanceFixture(completedSets: number, now = new Date()) {
   // Match the app's calendar, including the hour when Berlin is a day ahead of
   // UTC. Otherwise Today would show a previous-day session and invalidate the
   // startup observation without reflecting a performance regression.

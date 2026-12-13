@@ -1,12 +1,12 @@
-.workout-layout-switch { display:flex; gap:4px; width:fit-content; max-width:100%; margin:0 0 16px; padding:4px; border-radius:99px; background:var(--surface-soft); }
-.workout-layout-switch button { min-height:44px; min-width:88px; padding:8px 16px; border:0; border-radius:99px; background:transparent; color:var(--sub); font:inherit; font-size:14px; font-weight:600; }
+.workout-layout-switch { display:flex; gap:4px; width:100%; margin:0 0 8px; padding:3px; border-radius:var(--control-radius); background:var(--surface-soft); }
+.workout-layout-switch button { display:flex; flex:1; justify-content:center; align-items:center; gap:7px; min-height:44px; min-width:88px; padding:8px; border:0; border-radius:var(--step-radius); background:transparent; color:var(--sub); font:inherit; font-size:14px; font-weight:600; }
 .workout-layout-switch button[aria-pressed='true'] { background:var(--surface); color:var(--ink); box-shadow:var(--shadow-card); }
 .workout-layout-switch button:focus-visible,.quick-workout button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-.quick-workout { display:grid; gap:24px; min-width:0; }
+.quick-workout { display:grid; gap:16px; min-width:0; }
 .quick-workout__intro { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .quick-workout__intro p { margin:0; color:var(--sub); font-size:13px; line-height:1.5; }
 .quick-workout .text-button { min-height:44px; padding:8px 0; color:var(--accent); font-size:13px; }
-.quick-exercise { min-width:0; padding:20px 16px 8px; border:1px solid var(--line); border-radius:24px; background:var(--surface); }
+.quick-exercise { min-width:0; padding:20px 16px 8px; border:1px solid var(--line); border-radius:var(--radius-lg); background:var(--surface); }
 .quick-exercise > header { margin-bottom:16px; }
 .quick-exercise h2 { margin:0; color:var(--ink); font-family:var(--font-display,inherit); font-size:24px; line-height:1.2; font-weight:650; letter-spacing:-.025em; overflow-wrap:anywhere; }
 .quick-exercise header p { margin:8px 0 0; color:var(--sub); font-size:13px; line-height:1.5; }
@@ -54,3 +54,11 @@
 .quick-exercise__effort input { width:72px; min-height:44px; padding:8px; font-size:16px; }
 @media (max-width:350px) { .quick-exercise { padding-inline:12px; } .quick-exercise h2 { font-size:22px; } }
 @media (prefers-reduced-motion:reduce) { .quick-workout * { scroll-behavior:auto; } }
+
+.quick-exercise__heading { display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
+.quick-exercise__heading span { flex:none; color:var(--accent); font-weight:650; font-size:.875rem; font-variant-numeric:tabular-nums; }
+.quick-exercise .quick-exercise__heading h2 { font-size:1.3125rem; }
+.quick-exercise .quick-set__complete { border-radius:var(--control-radius); border-color:var(--sub); }
+.quick-exercise .quick-set.is-complete .quick-set__number { color:var(--accent); font-weight:700; }
+.quick-exercise .quick-set.is-complete input { background:var(--accent-soft); border-color:transparent; color:var(--ink); }
+.quick-exercise .quick-set input { border-radius:var(--step-radius); font-variant-numeric:tabular-nums; font-weight:600; }

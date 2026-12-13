@@ -28,3 +28,15 @@
 .support-report__diagnostics { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13px; }
 .support-report__diagnostics input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--accent); }
 .support-report :focus-visible, .data-settings :focus-visible, .backup-reminder :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.data-settings__actions.backup-buttons {
+ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));
+ gap:8px; margin:16px 0;
+}
+.data-settings__actions .btn { padding:10px; white-space:normal; }
+.data-settings__actions .btn:not(:first-child) { background:var(--surface-soft); color:var(--ink); }
+.data-settings__status { padding:16px; background:var(--surface-soft); border-radius:var(--control-radius); }
+.data-settings__status dt { font-weight:600; }
+.data-settings__preview { border:2px solid var(--accent); border-radius:var(--radius); }
+.data-settings__preview .backup-buttons button { min-height:48px; }
+.data-settings__safety { border-left:3px solid var(--accent); }
