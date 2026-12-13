@@ -28,6 +28,26 @@ function harness() {
   };
 }
 
+test('a late audio response cannot delay set eligibility or finish a newer rest', async () => {
+  const events: string[] = [];
+  let resolve!: (audible: boolean) => void;
+  const timer = new RestAlertTimer({
+    now: () => 6000, visible: () => true,
+    schedule: () => 1, cancel: () => {},
+    play: () => new Promise<boolean>(done => { resolve = done; }),
+    onElapsed: deadline => events.push('elapsed ' + deadline),
+    onComplete: (_, deadline) => events.push('audio ' + deadline),
+  });
+  timer.update(9000, true);
+  timer.update(6000, true);
+  assert.deepEqual(events, ['elapsed 6000']);
+  timer.update(26000, true);
+  resolve(true);
+  await Promise.resolve();
+  assert.deepEqual(events, ['elapsed 6000']);
+  timer.dispose();
+});
+
 test('rest deadline alerts once, even when the browser executes its callback late', async () => {
   const h = harness();
   h.timer.update(6_000, true);

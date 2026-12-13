@@ -31,8 +31,6 @@
 .warmup-flow__alternatives small { color:var(--sub); font-size:12px; }
 .warmup-flow__ramp { margin:12px 0 0; color:var(--ink); font-size:13px; line-height:1.5; }
 .warmup-flow__progress { margin:12px 0 0; color:var(--accent); font-size:13px; line-height:1.4; font-weight:550; }
-.warmup-flow__progress-track { height:3px; margin-top:8px; overflow:hidden; border-radius:2px; background:var(--line); }
-.warmup-flow__progress-track>span { display:block; height:100%; background:var(--accent); }
 .warmup-flow__full { margin-top:8px; }
 .warmup-flow__full>summary { display:flex; align-items:center; gap:8px; min-height:44px; color:var(--sub); font-size:13px; list-style:none; cursor:pointer; }
 .warmup-flow__full>summary small { margin-left:auto; font-size:12px; }

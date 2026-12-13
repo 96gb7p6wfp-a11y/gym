@@ -36,3 +36,16 @@
 .pre-workout-sheet button:focus-visible,.pre-workout-sheet summary:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 @media(max-height:650px) { .pre-workout-sheet .dialog-scroll { padding:24px 18px 18px; } .pre-workout__date { margin-bottom:16px; } .pre-workout__question { margin-bottom:16px; } .pre-workout__note { margin-bottom:12px; } }
 @media(prefers-reduced-motion:no-preference) { .pre-workout__question button { transition:background 120ms ease,border-color 120ms ease; } }
+
+.pre-workout-sheet .pre-workout__question { margin-bottom:16px; }
+.pre-workout-sheet .pre-workout__question button { border-radius:var(--control-radius); border:1px solid var(--line); background:var(--surface); }
+.pre-workout-sheet .pre-workout__question button[aria-pressed=true] {
+ border-color:var(--accent); background:var(--accent-soft); color:var(--ink); font-weight:600;
+}
+.pre-workout-sheet .pre-workout__start { border-radius:var(--control-radius); }
+.pre-workout-sheet .pre-workout__start:disabled { opacity:1; color:var(--sub); background:var(--surface-soft); }
+.pre-workout__adjustment button { border-radius:var(--control-radius); }
+.pre-workout__recommendation { border-left:3px solid var(--accent); padding-inline:12px; }
+.warmup-flow__step-copy .warmup-flow__step-name { font-weight:650; }
+.warmup-flow__steps li.is-complete .warmup-flow__step-name { color:var(--accent); }
+.warmup-flow-sheet .warmup-flow__ramp { border-left:3px solid var(--accent); padding-inline:12px; }

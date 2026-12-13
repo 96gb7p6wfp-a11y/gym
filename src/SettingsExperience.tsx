@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
-import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { MenuRow } from './components/design';
+import { ArrowLeft, ChevronRight, Dumbbell, SunMoon, ShieldCheck } from 'lucide-react';
 import { useWideLayout } from './useAdaptiveLayout';
 import './settings-experience.css';
 
@@ -51,14 +52,11 @@ export function SettingsExperience({ section, onSectionChange, training, appeara
 
   return <div className="settings-experience" data-layout={wide ? 'wide' : 'compact'}>
     <nav className="settings-experience__groups" aria-label="Settings groups" hidden={!wide && !!selected} ref={landing} tabIndex={-1}>
-      <p className="settings-experience__intro">Make Setline fit the way you train.</p>
       {trainingStatus && <div className="settings-experience__status" role="group" aria-label="Your saved setup">{trainingStatus}</div>}
       <div className="menu-group">
-        {groups.map(group => <button key={group.id} className="menu-row" type="button" aria-label={group.title}
-          aria-current={wide && selected?.id === group.id ? 'page' : undefined} onClick={() => navigate(group.id)}>
-          <span className="menu-row-copy"><strong>{group.title}</strong><span>{group.description}</span></span>
-          <span className="menu-row-trailing"><ChevronRight size={18} aria-hidden="true" /></span>
-        </button>)}
+        {groups.map(group => <MenuRow key={group.id} title={group.title} subtitle={group.description}
+          icon={group.id === 'training' ? <Dumbbell /> : group.id === 'appearance' ? <SunMoon /> : <ShieldCheck />}
+          current={wide && selected?.id === group.id} onClick={() => navigate(group.id)} />)}
       </div>
       {recoveryAction && <div className="settings-experience__recovery">{recoveryAction}</div>}
     </nav>

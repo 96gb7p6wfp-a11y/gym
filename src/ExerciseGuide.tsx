@@ -93,9 +93,11 @@ export function ExerciseGuideBody({ exercise }: { exercise: GuideExercise }) {
         <ol className="exercise-guide__steps">{steps.slice(0, 3).map((step, index) => <li key={index}><div><strong>{['Setup', 'Movement', 'Key cue'][index]}</strong><span>{step}</span></div></li>)}</ol>
         {steps.length > 3 && <details className="exercise-guide__disclosure"><summary>More technique</summary><ol className="exercise-guide__steps" start={4}>{steps.slice(3).map((step, index) => <li key={index}>{step}</li>)}</ol></details>}
       </section>
-      <section className="exercise-guide__avoid"><h3>Avoid</h3><p>{guide.instructions.avoid}</p></section>
-      {movement && !guide.isAmbiguous && <section className="exercise-guide__targets"><h3>Target muscles</h3><p>{movement.muscles.join(' · ')}</p></section>}
-      <section className="exercise-guide__purpose"><h3>Purpose</h3><p>{guide.instructions.purpose}</p></section>
+      <div className="exercise-guide__principles">
+        <section className="exercise-guide__avoid"><h3>Avoid</h3><p>{guide.instructions.avoid}</p></section>
+        {movement && !guide.isAmbiguous && <section className="exercise-guide__targets"><h3>Target muscles</h3><p>{movement.muscles.join(' · ')}</p></section>}
+        <section className="exercise-guide__purpose"><h3>Purpose</h3><p>{guide.instructions.purpose}</p></section>
+      </div>
       <AdditionalExerciseMedia exercise={{ name: exercise.name }} />
       {guide.diagram && <details className="exercise-guide__disclosure exercise-guide__diagram"><summary>Movement diagram</summary><ExerciseTechniqueDiagram variant={guide.diagram} /></details>}
       <details className="exercise-guide__disclosure exercise-guide__form"><summary>Form &amp; safety</summary>

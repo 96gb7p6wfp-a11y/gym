@@ -1,4 +1,5 @@
 import { lazy, Suspense, useMemo } from 'react';
+import { SessionLines, SessionMarker } from './components/design';
 import { ArrowRight, CalendarDays, Check, ChevronRight, Plus } from 'lucide-react';
 import { dateKey, addDays, sessionDuration, sumNutrients } from './domain';
 import { getSessionPurpose } from './training-purpose';
@@ -77,8 +78,10 @@ export function TodayView({ date, plan, session, otherSession, completed, activi
 
   return <div className={`today-view journal-today${coach ? ' today-view--coach' : ''}`}>
     <div className="today-workspace"><div className="today-primary">
-    <section className="day-cover" aria-label="Your day" data-sport={shownPlan.kind === 'sport' && !active && !completed ? 'true' : undefined} data-session-state={active ? 'active' : completed ? 'complete' : shownPlan.kind === 'recovery' ? 'recovery' : 'ready'} data-adjusted={showAdjustment ? 'true' : undefined}>
+    <section className="day-cover field-surface" aria-label="Your day" data-sport={shownPlan.kind === 'sport' && !active && !completed ? 'true' : undefined} data-session-state={active ? 'active' : completed ? 'complete' : shownPlan.kind === 'recovery' ? 'recovery' : 'ready'} data-adjusted={showAdjustment ? 'true' : undefined}>
+      <SessionLines />
       <div className="day-cover__edition">
+        <SessionMarker kind={shownPlan.kind} complete={!!completed} />
         <p className="day-context" aria-label="Session type">{sessionLabel}</p>
         {prescription && !completed && <span className="day-cover__effort" aria-label="Planned effort">{!active && coach ? referencePrescription?.label ?? prescription.label : prescription.label}</span>}
         <button type="button" className="icon-button" aria-label="Choose training day" onClick={onBrowseTrain ?? onTrain}><CalendarDays size={19} aria-hidden="true" /></button>
@@ -90,11 +93,14 @@ export function TodayView({ date, plan, session, otherSession, completed, activi
         <span>{adjustment.title}</span><ChevronRight size={16} aria-hidden="true" />
       </button> : <p className="day-cover__purpose">{!coach && prescription?.label === 'Preparation' ? prescription.objective : purpose.subtitle}</p>}
       <div className="day-cover__plan-row"><p className="day-cover__prescription">{sessionMeta}</p>
-        {!active && !completed && <button type="button" className="day-cover__preview" disabled={disabled} onClick={onPreview}>{logSport ? 'View session' : 'View workout'}<ChevronRight size={14} aria-hidden="true" /></button>}
+
       </div>
       {adjusted && <button type="button" className="coach-today-adjustment" onClick={onPreview}><span>{adjustment?.title ?? 'Adjusted recommendation'} · {prescription.workingSets} sets</span><ChevronRight size={15} aria-hidden="true" /></button>}
       {active && plannedSetCount > 0 && <div className="day-cover__track" role="progressbar" aria-label="Current workout" aria-valuemin={0} aria-valuemax={plannedSetCount} aria-valuenow={setCount}><span style={{ width: `${plannedSetCount ? setCount / plannedSetCount * 100 : 0}%` }} /></div>}
-      <button className="btn day-cover__start" disabled={disabled} onClick={action}>{actionLabel}<ArrowRight size={20} aria-hidden="true" /></button>
+      <div className="day-cover__actions">
+        <button className="btn day-cover__start" disabled={disabled} onClick={action}>{actionLabel}<ArrowRight size={20} aria-hidden="true" /></button>
+        {!active && !completed && <button type="button" className="day-cover__preview" disabled={disabled} onClick={onPreview}>{logSport ? 'View session' : 'View workout'}<ChevronRight size={14} aria-hidden="true" /></button>}
+      </div>
     </section>
     {wideLayout && shownPlan.exercises.length > 0 && <section className="today-exercise-preview" aria-label="Today’s exercise list">
       <header><h2>Today’s exercises</h2><p>{active || completed ? 'Saved session' : adjusted ? 'Full plan reference · review the adjusted recommendation before starting' : 'Full plan reference'}</p></header>
@@ -131,7 +137,7 @@ export function TodayView({ date, plan, session, otherSession, completed, activi
     </section>
 
     <section className="today-insight" aria-label="Today’s coaching insight">
-      <h2>Next focus</h2><p>{progress.insight}</p>
+      <h2><ArrowRight size={17} aria-hidden="true" /> Next focus</h2><p>{progress.insight}</p>
     </section>
     </div></div>
 

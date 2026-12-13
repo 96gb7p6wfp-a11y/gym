@@ -131,3 +131,15 @@ html[data-keyboard-open='true'] .nutrition-native .nutrition-log-dock { visibili
 .nutrition-native .nutrition-daily__macros strong>small { color:var(--sub); font-size:11px; font-weight:400; }
 @media(max-width:360px) { .nutrition-native .nutrition-quick-action { padding:12px 15px; } .nutrition-view.nutrition-native .nutrition-log-dock { gap:8px; } }
 .nutrition-native .nutrition-meal__name>.nutrition-partial-label { display:block; overflow:visible; color:var(--accent); font-weight:500; }
+
+/* Keep both entry points in flow. Neither overlays meal rows or a running rest. */
+.nutrition-view.nutrition-native .nutrition-log-dock {
+ position:static; width:100%; margin:14px 0 24px; padding:0; transform:none; box-shadow:none;
+}
+.nutrition-view.nutrition-native .nutrition-log-dock .btn,.nutrition-native .nutrition-log-dock .nutrition-quick-action { border-radius:var(--control-radius); }
+.nutrition-native .nutrition-daily { padding:20px; border-radius:var(--radius-lg); box-shadow:var(--shadow-card); }
+.nutrition-native .nutrition-daily__welcome h2 { font-size:1.5rem; letter-spacing:-.03em; }
+.nutrition-native .nutrition-daily__eyebrow { font-weight:600; color:var(--accent); }
+.nutrition-native .nutrition-meals .nutrition-empty { padding:16px 0; border-top:1px solid var(--line); border-radius:0; background:none; }
+.nutrition-native .nutrition-tools { border-radius:var(--control-radius); }
+.nutrition-native .nutrition-daily progress { height:6px; }
