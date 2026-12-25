@@ -17,3 +17,7 @@
 .set-coach__effort .focused-rir { margin:0; padding:0; }
 .set-coach__effort label { display:flex; align-items:center; min-height:36px; gap:8px; font-size:.875rem; }
 .set-coach__effort input { width:18px; height:18px; accent-color:var(--accent); }
+.set-coach__dose { display:grid; gap:4px; font-size:1.04rem; }
+.set-coach__dose > span { color:var(--accent); font-size:.9375rem; font-weight:650; }
+.set-coach__why { font-weight:550; line-height:1.35; font-size:1rem; }
+.set-coach__effort label { min-height:44px; }

@@ -13,6 +13,8 @@ type LoggedSet = LoggedExercise['logs'][number];
 export type ProgressionExercise = Pick<LoggedExercise, 'key' | 'name' | 'group' | 'target' | 'mode'> & Partial<Pick<LoggedExercise, 'measurement' | 'quantityUnit' | 'targetRpe' | 'perSide'>> & { exerciseId?: string; equipmentLabel?: string; preparationOnly?: boolean; sets?: number; targetRir?: number; prescribedDistanceM?: number; loadIncrementKg?: number };
 export interface ProgressionRecommendation {
   kind: 'load' | 'reps' | 'hold' | 'reduce' | 'quality' | 'baseline';
+  stepTooLarge?: boolean;
+  sportHold?: boolean;
   title: string;
   cue: string;
   reason: string;
@@ -177,7 +179,7 @@ export function getProgressionRecommendation(exercise: ProgressionExercise, sess
     reason: decline ? 'Reps fell at the same load. Prioritize recovery and technique.' : 'The last session fell short of the planned range near your limit.',
   };
   if (context.volleyballWithin24Hours && lowerBody(exercise)) return {
-    ...base, previous: previousLabel, kind: 'hold', title: 'Protect volleyball quality', cue: 'Keep your load. Leave 2–3 reps in reserve; skip extra leg sets.',
+    ...base, previous: previousLabel, kind: 'hold', sportHold: true, title: 'Protect volleyball quality', cue: 'Keep your load. Leave 2–3 reps in reserve; skip extra leg sets.',
     kg: best.kg ?? undefined, reps: Math.max(range[0], Math.min(range[1], best.reps!)), reason: 'Volleyball is within 24 hours; avoid chasing lower-body fatigue.',
   };
   const recent = history.slice(-2);
@@ -209,7 +211,7 @@ export function getProgressionRecommendation(exercise: ProgressionExercise, sess
     ...base, previous: previousLabel, kind: 'reps', title: `${best.kg == null ? '' : `${number(best.kg)} kg × `}${best.reps! + 1} reps`,
     kg: best.kg ?? undefined, reps: best.reps! + 1, cue: 'Keep the load. Try one extra controlled rep.', reason: 'You stayed inside the range with reps in reserve.',
   };
-  return { ...base, previous: previousLabel, kind: 'hold', title: 'Repeat with quality', kg: best.kg ?? undefined, reps: Math.max(range[0], Math.min(range[1], best.reps!)), cue: 'Keep the load and rep range. Leave about 2 reps in reserve.', reason: fullUpperRange ? 'The next available weight step is too large; keep building control.' : 'Build consistent sets before increasing load. Record reps in reserve when useful.' };
+  return { ...base, previous: previousLabel, kind: 'hold', ...(fullUpperRange && exercise.mode === 'weight' ? { stepTooLarge: true } : {}), title: 'Repeat with quality', kg: best.kg ?? undefined, reps: Math.max(range[0], Math.min(range[1], best.reps!)), cue: 'Keep the load and rep range. Leave about 2 reps in reserve.', reason: fullUpperRange ? 'The next available weight step is too large; keep building control.' : 'Build consistent sets before increasing load. Record reps in reserve when useful.' };
 }
 
 export function getWeightSummary(records: readonly ReportNutritionRecord[], today: string, profileWeight?: number): WeightSummary {

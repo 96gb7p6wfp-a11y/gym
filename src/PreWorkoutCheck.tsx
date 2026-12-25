@@ -14,6 +14,7 @@ export interface PreWorkoutRecommendation {
   sets: number;
   sessionId?: string;
   options?: V10Option[];
+  choices?: import('./elite-program').EliteChoice[];
   contacts?: number;
   detail?: string;
   changes?: { name: string; before: string; after: string }[];
@@ -106,6 +107,13 @@ export function PreWorkoutCheck({ strength, adaptiveDefault = false, date, name,
       </section>}
       {fit && decision === 'scheduled' && recoveryAdvice?.skipExtras && (court || lowerA || recoveryAdvice.sunday) &&
         <p className="pre-workout__note" role="status">Recent effort or soreness was logged. Optional power and hold work is off today. Choose lighter training or rest if needed.</p>}
+      {!!plan?.choices?.length && <section className="pre-workout__adjustment pre-workout__extras" aria-label="Session options">
+        <strong>For this workout</strong>
+        <div role="group" aria-label="Session options">{plan.choices.map(({ key, label, selected }) =>
+          <button key={key} type="button" disabled={locked} aria-pressed={selected}
+            onClick={() => setSelection(current => ({ ...current, [key]: selected ? 0 : 1 }))}>
+            <span>{label}</span>{selected && <Check size={17} aria-hidden="true" />}</button>)}</div>
+      </section>}
       {!!plan?.options?.length && <section className="pre-workout__adjustment pre-workout__extras" aria-label="Optional work">
         <strong>{court ? 'Court drills' : lowerA ? 'Reactive jumps' : 'Supported holds'} · optional</strong>
         <p>{court ? 'Only on a clear court with room to slow down. Skip extra jumps if practice includes lots of jumping.'

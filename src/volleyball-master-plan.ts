@@ -1,4 +1,5 @@
-import { createV10VolleyballMasterPlan, createV11VolleyballMasterPlan, resolveV10Plan, v10Readiness, v10Phase } from './volleyball-v10-plan.ts';
+import { elitePhase } from './elite-program.ts';
+import { createV12VolleyballMasterPlan, createV10VolleyballMasterPlan, createV11VolleyballMasterPlan, resolveV10Plan, v10Readiness, v10Phase } from './volleyball-v10-plan.ts';
 export { createV10VolleyballMasterPlan } from './volleyball-v10-plan.ts';
 import { z } from 'zod';
 import { findLibraryExercise } from './exercise-library.ts';
@@ -14,6 +15,7 @@ const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
 export const MasterProgramSettingsSchema = z.object({
   version: z.literal(1),
   revision: z.enum(['8.1', '13.1', '9', '10']).optional(),
+  eliteV12: z.literal(true).optional(),
   adaptiveV11: z.literal(true).optional(),
   v10EffectiveDate: dateSchema.optional(),
   v9EffectiveDate: dateSchema.optional(),
@@ -58,7 +60,8 @@ export function getMasterProgramWeek(startDate: string, date: string): number | 
   const week = Math.floor((timestamp(date) - timestamp(startDate)) / (7 * DAY)) + 1;
   return week >= 1 && week <= 8 ? week : null;
 }
-export function programmePhase(week: number, revision?: MasterProgramSettings['revision']) {
+export function programmePhase(week: number, revision?: MasterProgramSettings['revision'], elite = false) {
+  if (elite) return elitePhase(week)[1];
   if (revision === '10') return v10Phase(week)[1];
   return getMasterProgramPhase(week);
 }
@@ -498,7 +501,8 @@ export function getMasterOptionalExercises(day: number, settings?: MasterProgram
 
 /** Reset keeps the user's current prescription generation until an explicit upgrade. */
 export function createRecommendedMasterPlan(settings?: MasterProgramSettings, matchWeek = false): PlanDay[] {
-  return settings?.adaptiveV11 ? createV11VolleyballMasterPlan(matchWeek)
+  return settings?.eliteV12 ? createV12VolleyballMasterPlan(matchWeek)
+    : settings?.adaptiveV11 ? createV11VolleyballMasterPlan(matchWeek)
     : settings?.revision === '10' ? createV10VolleyballMasterPlan(matchWeek)
     : settings?.revision === '9' ? createV9VolleyballMasterPlan(matchWeek)
     : settings?.revision === '8.1' ? createV81VolleyballMasterPlan(matchWeek)

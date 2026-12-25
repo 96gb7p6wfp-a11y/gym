@@ -171,3 +171,18 @@
  .progress-mode .progress-chart-selector button { font-size:12px; padding-inline:3px; }
  .progress-native .progress-trend { padding:14px; }
 }
+
+.progress-native .progress-period-selector>button { min-width:0; padding-inline:2px; }
+.training-comparison { min-width:0; padding:16px 16px 4px; background:var(--surface); border-radius:var(--radius-lg); }
+.training-comparison h3 { margin:0; font-size:1.125rem; font-weight:600; letter-spacing:-.025em; }
+.training-comparison p,.training-comparison small { color:var(--sub); font-size:.8125rem; line-height:1.45; }
+.training-comparison p { margin:6px 0; }
+.training-comparison small { display:block; font-size:.75rem; }
+.training-comparison table { width:100%; table-layout:fixed; border-collapse:collapse; font-size:.875rem; line-height:1.35; }
+.training-comparison th,.training-comparison td { padding:9px 0; text-align:right; overflow-wrap:anywhere; border-bottom:1px solid var(--line); }
+.training-comparison th { font-weight:500; }
+.training-comparison th:first-child { width:49%; text-align:left; }
+.training-comparison thead th { color:var(--sub); font-size:.8125rem; }
+.training-comparison td { font-variant-numeric:tabular-nums; }
+.training-comparison td:last-child { font-weight:650; }
+.training-comparison summary { color:var(--accent); min-height:44px; padding:12px 0; font-size:.875rem; font-weight:600; cursor:pointer; }

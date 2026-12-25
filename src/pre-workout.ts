@@ -85,15 +85,17 @@ export const readinessOptions = [
 
 /** The schedule resolver has already applied the phase and removed high impact
  * work once. Adjust the executable copy only, including its actual timer. */
-export function adaptStrengthDose(plan: PlanDay, lighter: boolean, short: boolean): PlanDay {
+export function adaptStrengthDose(plan: PlanDay, lighter: boolean, short: boolean, eliteWeek?: number): PlanDay {
   if (plan.kind !== 'strength' || (!lighter && !short)) return plan;
-  const priority = ['pullup', 'incline-a', 'row', 'cuff', 'wall-drive', 'cmj', 'hack', 'bulgarian', 'leg-curl',
-    'soleus', 'incline-b', 'pulldown', 'pallof', 'leg-press', 'step-up', 'hip-thrust'];
+  const priority = eliteWeek != null
+    ? ['bench', 'pullup', 'lat', 'row', 'cuff', 'cmj', 'hack', 'bulgarian', 'leg-curl', 'hip-thrust', 'incline-db', 'pulldown', 'cable-row', 'side-plank']
+    : ['pullup', 'incline-a', 'row', 'cuff', 'wall-drive', 'cmj', 'hack', 'bulgarian', 'leg-curl',
+      'soleus', 'incline-b', 'pulldown', 'pallof', 'leg-press', 'step-up', 'hip-thrust'];
   const essential = plan.exercises.filter(item => priority.some(id => item.key === 'master-v10-' + id));
   const rows = short ? (essential.length >= 3 ? essential : plan.exercises).filter(item => !item.optionalWork).slice(0, 6) : plan.exercises;
   const exercises = rows.map(({ superset: _pair, ...item }) => {
     const rest = lighter && item.rest ? Math.min(600, item.rest + 30) : item.rest;
-    return { ...item, sets: short ? Math.min(2, item.sets) : item.sets, rest,
+    return { ...item, sets: short || lighter && eliteWeek === 1 ? Math.min(2, item.sets) : item.sets, rest,
       ...(lighter && item.rest ? { restRange: rest + ' sec' } : {}),
       ...(lighter && !item.preparationOnly && (item.targetRir != null || item.mode === 'weight')
         ? { targetRir: Math.max(item.targetRir ?? (10 - (item.targetRpe ?? 7)), 3), targetRpe: Math.min(item.targetRpe ?? 7, 7) } : {}) };

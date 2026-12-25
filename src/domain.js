@@ -962,7 +962,7 @@ var optionalAmount = (e) => zNumber().finite().min(0).max(e).nullable(),
     // Keep the suggested target separate from what was actually performed.
     coach: zObject({
       kg: optionalAmount(2000), reps: zNumber().int().min(0).max(1000).nullable(),
-      reason: zEnum(['baseline', 'load', 'reps', 'hold', 'lighter', 'hard', 'easy', 'quality', 'steady', 'last', 'planned']),
+      reason: zEnum(['baseline', 'load', 'reps', 'hold', 'lighter', 'hard', 'easy', 'quality', 'steady', 'last', 'planned', 'deload', 'return', 'gap', 'test', 'repsOnly', 'sport', 'increment', 'technique']),
     }).optional(),
     formBreak: zBoolean().optional(),
     originalSetIndex: zNumber().int().min(0).safe().optional(),
@@ -1001,6 +1001,8 @@ var optionalAmount = (e) => zNumber().finite().min(0).max(e).nullable(),
   }),
   SessionSchema = zObject({
     coaching: zObject({
+      eliteWeek: zNumber().int().min(0).max(8).optional(),
+      matchSoon: zBoolean().optional(),
       dose: zEnum(['lighter', 'steady', 'build']),
       volleyballSoon: zBoolean().optional(),
       flags: zArray(zEnum(['energy', 'sleep', 'sore', 'stress', 'practice', 'match', 'short', 'pain'])).max(8).optional(),

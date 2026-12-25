@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { ProfileSchema } from './domain.js';
-import { createV11VolleyballMasterPlan } from './volleyball-v10-plan.ts';
+import { createV11VolleyballMasterPlan, createV12VolleyballMasterPlan } from './volleyball-v10-plan.ts';
 import { createRecommendedMasterPlan, createVolleyballMasterPlan, createV10VolleyballMasterPlan, masterWeekStart } from './volleyball-master-plan.ts';
 import { effectiveTrainingGuidance } from './training-guidance.ts';
 import type { PlanDay, PlanExercise } from './workout-customization';
@@ -315,7 +315,12 @@ function archiveProgram(current: Profile, now: number) {
 
 /** Copy only unambiguous machine settings, never a different movement's default load or dose. */
 export function previewV10(profile: Profile, adaptiveV11 = false) {
-  const plan = adaptiveV11 ? createV11VolleyballMasterPlan() : createV10VolleyballMasterPlan();
+  return carryEquipment(profile, adaptiveV11 ? createV11VolleyballMasterPlan() : createV10VolleyballMasterPlan());
+}
+export function previewV12(profile: Profile) {
+  return carryEquipment(profile, createV12VolleyballMasterPlan());
+}
+function carryEquipment(profile: Profile, plan: PlanDay[]) {
   const prior = profile.plan.flatMap(day => day.exercises);
   plan.forEach((day, index) => {
     for (const exercise of day.exercises) {
@@ -330,18 +335,26 @@ export function previewV10(profile: Profile, adaptiveV11 = false) {
 }
 
 export function upgradeToV10(profile: Profile, today: string, now = Date.now(), adaptiveV11 = false): Profile {
+  return changeEdition(profile, today, now, adaptiveV11 ? 11 : 10);
+}
+export function upgradeToV12(profile: Profile, today: string, now = Date.now()): Profile {
+  return changeEdition(profile, today, now, 12);
+}
+function changeEdition(profile: Profile, today: string, now: number, edition: 10 | 11 | 12): Profile {
   assertV9Date(today);
   const current = ProfileSchema.parse(structuredClone(profile));
-  if (current.masterProgram?.revision === '10' && (!adaptiveV11 || current.masterProgram.adaptiveV11)) return current;
+  const adaptiveV11 = edition === 11;
+  const elite = edition === 12;
+  if (current.masterProgram?.eliteV12 || (!elite && current.masterProgram?.revision === '10' && (!adaptiveV11 || current.masterProgram.adaptiveV11))) return current;
   const { archive, backup } = archiveProgram(current, now);
   const guidance = effectiveTrainingGuidance(current);
   const records = getCoachRecords(current);
   const calendarMatches = records?.calendarMatches ?? (current.masterProgram
     ? migrateLegacyMatchSchedule(current.masterProgram).calendarMatches : []);
-  return ProfileSchema.parse({ ...current, plan: previewV10(current, adaptiveV11),
-    masterMatchWeekend: createV10VolleyballMasterPlan(true).slice(5),
-    masterProgram: { version: 1, revision: '10', ...(adaptiveV11 ? { adaptiveV11: true } : {}),
-      startDate: current.masterProgram?.revision === '10' ? current.masterProgram.startDate : masterWeekStart(today), v10EffectiveDate: today,
+  return ProfileSchema.parse({ ...current, plan: elite ? previewV12(current) : previewV10(current, adaptiveV11),
+    masterMatchWeekend: (elite ? createV12VolleyballMasterPlan(true) : createV10VolleyballMasterPlan(true)).slice(5),
+    masterProgram: { version: 1, revision: '10', ...(elite ? { eliteV12: true } : adaptiveV11 ? { adaptiveV11: true } : {}),
+      startDate: !elite && current.masterProgram?.revision === '10' ? current.masterProgram.startDate : masterWeekStart(today), v10EffectiveDate: today,
       matchWeeks: [], ...records, calendarMatches, ...(guidance ? { clearance: guidance } : {}) },
     ...(guidance ? { trainingGuidance: guidance } : {}),
     ...(!current.masterProgram ? { preMasterPlan: current.plan } : {}),

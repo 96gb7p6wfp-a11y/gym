@@ -71,6 +71,10 @@ export function mobilityInfo(item: StretchStep) {
 export function enabledMovements(items: StretchStep[], preferences?: MobilityPreferences) {
   return preferences ? items.filter(step => !preferences.disabled.includes(step.key)) : items;
 }
+export function stabilityRoutine(): StretchStep[] {
+  const targets = ['3 × 20 sec / side', '3 × 20 sec / side', '2 × 4 / side', '2 × 6 / side', '2 × 25 sec / side'];
+  return steps(['foot', 'balance', 'trunk', 'thoracic', 'hipFlexor']).map((step, index) => ({ ...step, target: targets[index] }));
+}
 export function v10Warmup(focus: V10Focus): StretchStep[] {
   if (focus === 'upper') return steps(['walk', 'arms', 'wall', 'thoracic', 'cuff', 'scapular', 'ramp']);
   if (focus === 'court') return steps(['walk', 'ankle', 'hips', 'arms', 'wall', 'cuff', 'landing']);

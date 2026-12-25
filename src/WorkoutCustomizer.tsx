@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, ArrowRight, ChevronRight, Dumbbell, Ellipsis, Plus,
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './components/ui';
 import { findLibraryExercise, toPlanExercise, type LibraryExercise } from './exercise-library';
 import { addSessionExercise, adjustSessionSets, moveSessionExercise, removeSessionExercise, replaceSessionExercise, type EditableSession } from './workout-customization';
+import { markSetInput } from './set-autofill';
 import type { ReadinessEntry } from './performance-data';
 import './workout-customizer.css';
 
@@ -68,7 +69,7 @@ export function WorkoutCustomizer({ session, selectedKey, onSelectedKeyChange, o
     const hasLoad = exercise.logs.some(log => !log.done && log.kg != null && log.kg > 0);
     if (!hasLoad) { setError('Enter a working weight first.'); return; }
     apply(() => ({ ...session, exercises: session.exercises.map(row => row.key !== exercise.key ? row : {
-      ...row, logs: row.logs.map(log => log.done || log.kg == null ? log : { ...log, kg: Math.round(log.kg * factor * 10) / 10 }),
+      ...row, logs: row.logs.map(log => log.done || log.kg == null ? log : markSetInput(log, { kg: Math.round(log.kg * factor * 10) / 10 })),
     }) }));
   }
   async function checkIn() {
@@ -128,6 +129,8 @@ export function WorkoutCustomizer({ session, selectedKey, onSelectedKeyChange, o
       <DialogContent className="app-dialog workout-options-sheet"><DialogHeader className=""><DialogTitle className="">Your session</DialogTitle><DialogDescription className="">Adjust to how you feel. Consistency beats extra fatigue.</DialogDescription></DialogHeader>
         <div className="readiness-check"><h3>How do you feel?</h3><div>{(['low', 'normal', 'high'] as const).map(value => <button type="button" key={value} aria-pressed={energy === value} disabled={locked} onClick={() => setEnergy(value)}>{value === 'low' ? 'Low energy' : value === 'high' ? 'Feeling strong' : 'Ready'}</button>)}</div>
           <h3 className="readiness-soreness-label">Leg soreness</h3><div>{(['low', 'moderate', 'high'] as const).map(value => <button type="button" key={value} aria-label={`${value} leg soreness`} aria-pressed={soreness === value} disabled={locked} onClick={() => setSoreness(value)}>{value === 'low' ? 'Low' : value === 'moderate' ? 'Moderate' : 'High'}</button>)}</div>
+          {session.coaching?.eliteWeek && session.coaching.dose !== 'lighter' && (energy === 'low' || soreness === 'high') &&
+            <p className="small-note">This will shorten the remaining work, drop unstarted jumps and allow more rest. Your entries stay saved. For pain, stop the movement.</p>}
           <button type="button" className="btn full readiness-save" disabled={locked || !energy || !soreness} onClick={() => void checkIn()}>Save check-in</button>
         </div>
         <button type="button" className="menu-row" disabled={locked} onClick={() => { setSessionOpen(false); onSaveAs(); }}><span>Save as custom workout</span><ChevronRight size={18} /></button>

@@ -291,6 +291,14 @@ register(['Countermovement Jump'], [
   'Pausing at the bottom or changing dip depth every rep.', 'Stiff landings or continuing when jump quality falls.'
 ], 'Use the same test method and arm position for comparisons. Record jump height, not highest reach.');
 
+register(['Low Box Jump'], [
+  'Check that the low box is stable, the surface is dry and there is room to step down.',
+  'Use a small dip and jump from two feet. Land quietly with both feet fully supported on the box.',
+  'Pause until balanced, step down one foot at a time and reset on the floor.'
+], 'A crisp take-off and a stable, controlled landing.', [
+  'Pulling the knees high to reach a taller box.', 'Jumping down or rebounding into the next effort.'
+], 'Skip if the space or equipment is unsafe, or if you feel any pain or lose control. Box height does not measure vertical jump.');
+
 register(['Broad Jump'], [
   'Stand behind a line in a clear area; swing arms back as hips and knees bend.',
   'Drive forward and upward with both legs, swinging arms forward.',
@@ -887,7 +895,7 @@ registerLoading(['Medicine Ball Spike Slam', 'Light Medicine Ball Spike Slam', '
   advice: 'Start around 2–3 kg using an approved clear area and a ball designed for the task. Keep each rep fast; reset and recover, and stop when speed or coordination drops. Omit ballistic shoulder work when sore or fatigued.',
 });
 
-registerLoading(['Approach Jump', 'Pogo Jump', 'Arm-Swing Jump', 'Countermovement Jump', 'Broad Jump'], {
+registerLoading(['Approach Jump', 'Pogo Jump', 'Arm-Swing Jump', 'Countermovement Jump', 'Broad Jump', 'Low Box Jump'], {
   category: 'power', label: 'Fast take-off, controlled landing',
   advice: 'Keep jumps at bodyweight and follow the saved reps or time. Recover between efforts; stop when speed, jump height or landing quality drops.',
 });

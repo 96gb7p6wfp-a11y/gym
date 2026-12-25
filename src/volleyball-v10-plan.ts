@@ -1,3 +1,4 @@
+import { eliteDose, eliteWeek } from './elite-program.ts';
 import { findLibraryExercise } from './exercise-library.ts';
 import { getCalendarMatch, getCoachReadinessStatus, sundayForDate } from './coach-schedule.ts';
 import { applyV9Clearance, applyV9Readiness, adjustedDuration } from './volleyball-v9-plan.ts';
@@ -198,6 +199,10 @@ export function createV11VolleyballMasterPlan(matchWeek = false): PlanDay[] {
   return week;
 }
 
+export function createV12VolleyballMasterPlan(matchWeek = false): PlanDay[] {
+  return eliteWeek(createV10VolleyballMasterPlan(matchWeek));
+}
+
 export function v10Readiness(day: PlanDay, status?: MasterReadiness): PlanDay {
   if (day.kind !== 'strength' || !status || status === 'green') return day;
   if (status === 'red' || day.programSessionId === 'v10-lower-b') {
@@ -232,7 +237,7 @@ export function resolveV10Base(base: PlanDay[], settings: MasterProgramSettings,
     game.startTime = match.startTime;
     plan[6] = game;
   }
-  return settings.adaptiveV11 ? plan : offerPerformanceWork(plan);
+  return settings.eliteV12 || settings.adaptiveV11 ? plan : offerPerformanceWork(plan);
 }
 
 export function resolveV10Plan(base: PlanDay[], settings: MasterProgramSettings, date: string, week: number | null,
@@ -243,7 +248,7 @@ export function resolveV10Plan(base: PlanDay[], settings: MasterProgramSettings,
     const readiness = getCoachReadinessStatus(settings, dayKey(index));
     const postMatch = index === 0 && getCalendarMatch(settings, dayKey(-1)).scheduled && !readiness;
     const resolve = (workout: PlanDay) => {
-      const current = original ? workout : v10Readiness(phaseDose(workout, week), postMatch ? 'yellow' : readiness);
+      const current = original ? workout : v10Readiness(settings.eliteV12 ? eliteDose(workout, week) : phaseDose(workout, week), postMatch ? 'yellow' : readiness);
       if (postMatch && !original) current.note = 'Sunday match scheduled. Check recovery before heavy work.';
       return applyV9Clearance(current, settings.clearance);
     };

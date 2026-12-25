@@ -1,11 +1,17 @@
 import { useState, type MouseEvent } from 'react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './components/ui';
-import { previewV10 } from './master-program-upgrade';
+import { ELITE_PHASES, eliteDose } from './elite-program';
+import { previewV12, previewV10 } from './master-program-upgrade';
 import { V10_PHASES } from './volleyball-v10-plan';
 import { effectiveTrainingGuidance } from './training-guidance';
 import { ProgramDayPreview } from './V9ProgramUpgrade';
 
-function Progression({ adaptive }: { adaptive: boolean }) {
+function Progression({ adaptive, elite }: { adaptive: boolean; elite: boolean }) {
+  if (elite) return <details className="v9-upgrade__day">
+    <summary><span><strong>Eight-week progression</strong><small>Deload in week 4 · Test in week 8</small></span></summary>
+    {ELITE_PHASES.map(([week, title, advice]) => <p key={week}><strong>Week {week} · {title}</strong><br />{advice}</p>)}
+    <p>Use the same equipment and log reps in reserve. Weights advance only after two complete, controlled sessions. The base week continues after testing.</p>
+  </details>;
   return <><details className="v9-upgrade__day">
     <summary><span><strong>{adaptive ? 'V11 · Adaptive coaching' : 'V10.1 · Jump and speed options'}</strong><small>Choose for one session in Ready to Train</small></span></summary>
     <p><strong>Tuesday · Court only</strong><br />Up to 3 × 2 approach jumps and 3 × 5 m accelerations. Skip extra jumping when practice already covers it. Leave clear space to slow down.</p>
@@ -20,8 +26,8 @@ function Progression({ adaptive }: { adaptive: boolean }) {
   </details></>;
 }
 
-export function V10ProgramUpgrade({ adaptive = false, profile, today, onApply, onClose, disabled }: {
-  adaptive?: boolean; profile: Parameters<typeof previewV10>[0]; today: string; onApply: () => Promise<boolean>; onClose: () => void; disabled: boolean;
+export function V10ProgramUpgrade({ elite = false, adaptive = false, profile, today, onApply, onClose, disabled }: {
+  elite?: boolean; adaptive?: boolean; profile: Parameters<typeof previewV10>[0]; today: string; onApply: () => Promise<boolean>; onClose: () => void; disabled: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -36,37 +42,42 @@ export function V10ProgramUpgrade({ adaptive = false, profile, today, onApply, o
   }
   return <Dialog open onOpenChange={(open: boolean) => { if (!open && !busy) onClose(); }}>
     <DialogContent className="app-dialog v9-upgrade-sheet">
-      <DialogHeader className=""><DialogTitle className="">{adaptive ? 'V11 Adaptive Coaching' : 'V10 Volleyball Athlete Programme'}</DialogTitle>
+      <DialogHeader className=""><DialogTitle className="">{elite ? 'V12 Elite Athletic' : adaptive ? 'V11 Adaptive Coaching' : 'V10 Volleyball Athlete Programme'}</DialogTitle>
         <DialogDescription className="">Review the full week before switching. {adaptive && profile.masterProgram?.revision === '10' ? 'Your current block continues. Changes apply from' : 'Week 1 starts this week and changes apply from'} {today}.</DialogDescription></DialogHeader>
       <div className="v9-upgrade__facts">
+        {elite ? <>
+          <p><strong>Three gym days · two practices</strong><span>Week 1 targets are shown below. Saturday stays easy. Sunday is a match or recovery.</span></p>
+          <p><strong>Choose in Ready to Train</strong><span>On match-free weeks a full-body Monday can replace upper strength. Pull-ups can be swapped for a lat pulldown.</span></p>
+          <p><strong>Wednesday · 9–15 contacts</strong><span>Box jumps need a stable low box and fresh legs. Hip thrusts are standard. Dumbbell Romanian deadlifts are an assessed, pain-free alternative only.</span></p>
+        </> : <>
         {adaptive && <p><strong>Monday and Wednesday first</strong><span>Thursday builds muscle. Sunday is supplemental. Choose a shorter day during exams. Loads use your logged sets, effort and recovery. No throws or indoor sprints.</span></p>}
         <p><strong>Four gym days · two practices</strong><span>Stationary gym drills. Full approaches and acceleration only on court. Each gym session includes a dynamic warm-up and optional cooldown.</span></p>
-        <p><strong>Saturday stays easy</strong><span>A scheduled Sunday match replaces Lower B. Otherwise train legs only when recovered.</span></p>
+        <p><strong>Saturday stays easy</strong><span>A scheduled Sunday match replaces Lower B. Otherwise train legs only when recovered.</span></p></>}
       </div>
       {(guidance?.heavyLifting !== 'cleared' || guidance.impact !== 'cleared') && <p role="status">This preview shows the full plan. Your saved training guidance limits lifting or impact work. Review guidance in Settings before training.</p>}
-      {previewV10(profile, adaptive).map((day, i) => <ProgramDayPreview key={day.programSessionId} day={day} label={['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][i]} />)}
-      <Progression adaptive={adaptive} />
+      {(elite ? previewV12(profile).map(day => eliteDose(day, 1)) : previewV10(profile, adaptive)).map((day, i) => <ProgramDayPreview key={day.programSessionId} day={day} label={['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][i]} />)}
+      <Progression adaptive={adaptive} elite={elite} />
       <p>Your current programme, weekly edits and {drafts} upcoming custom date edits will be saved for restore. The new plan uses its own prescriptions. Active workouts, history, measurements and meals stay unchanged.</p>
       {error && <p role="alert">{error}</p>}
-      <button type="button" className="btn full" disabled={busy || disabled} onClick={apply}>Apply {adaptive ? 'V11' : 'V10'} programme</button>
+      <button type="button" className="btn full" disabled={busy || disabled} onClick={apply}>Apply {elite ? 'V12' : adaptive ? 'V11' : 'V10'} programme</button>
       <button type="button" className="btn secondary full" disabled={busy} onClick={onClose}>Keep current programme</button>
     </DialogContent>
   </Dialog>;
 }
 
-export function V10Settings({ adaptive = false, onRestore, onCalendar, disabled }: {
-  adaptive?: boolean; onRestore?: () => Promise<boolean>; onCalendar: () => void; disabled: boolean;
+export function V10Settings({ elite = false, adaptive = false, onRestore, onCalendar, disabled }: {
+  elite?: boolean; adaptive?: boolean; onRestore?: () => Promise<boolean>; onCalendar: () => void; disabled: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return <section className="master-program v9-upgrade-sheet">
-    <h3>{adaptive ? 'V11 Adaptive Coaching' : 'V10 Volleyball Athlete Programme'}</h3>
-    <Progression adaptive={adaptive} />
+    <h3>{elite ? 'V12 Elite Athletic' : adaptive ? 'V11 Adaptive Coaching' : 'V10 Volleyball Athlete Programme'}</h3>
+    <Progression adaptive={adaptive} elite={elite} />
     <button className="text-button" type="button" onClick={onCalendar}>Sunday match schedule</button>
     {onRestore && <button className="text-button" type="button" disabled={disabled} onClick={() => setOpen(true)}>Restore previous program</button>}
     <AlertDialog open={open} onOpenChange={setOpen}><AlertDialogContent className="app-dialog">
       <AlertDialogHeader className=""><AlertDialogTitle className="">Restore your previous program?</AlertDialogTitle>
         <AlertDialogDescription className="">Return to the saved plan and date edits. Current weekly changes will be replaced. History, active workouts and measurements stay unchanged.</AlertDialogDescription></AlertDialogHeader>
-      <AlertDialogFooter className=""><AlertDialogCancel className="">Keep {adaptive ? 'V11' : 'V10'}</AlertDialogCancel>
+      <AlertDialogFooter className=""><AlertDialogCancel className="">Keep {elite ? 'V12' : adaptive ? 'V11' : 'V10'}</AlertDialogCancel>
         <AlertDialogAction className="" disabled={disabled} onClick={async (event: MouseEvent<HTMLButtonElement>) => { event.preventDefault(); if (await onRestore?.()) setOpen(false); }}>Restore previous program</AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent></AlertDialog>

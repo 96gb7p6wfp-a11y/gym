@@ -9,6 +9,7 @@ const originalPlan = JSON.stringify(ProfileSchema.parse(DEFAULT_PROFILE).plan);
 
 /** A saved program revision is independent of the installed app version. */
 export function trainingPlanVersion(settings?: MasterProgramSettings): string {
+  if (settings?.eliteV12) return 'V12';
   if (settings?.adaptiveV11) return 'V11';
   return settings?.revision ? `V${settings.revision}` : settings ? 'Original master plan' : 'Saved weekly plan';
 }
@@ -17,7 +18,7 @@ export function trainingBlockStatus(settings: MasterProgramSettings, date: strin
   if (settings.revision === '9') return 'Weekly training · readiness-led';
   if (date < settings.startDate) return `Upcoming · starts ${settings.startDate}`;
   const week = getMasterProgramWeek(settings.startDate, date);
-  return week ? `Week ${week} of 8 · ${programmePhase(week, settings.revision)}` : 'Block complete · saved weekly plan continues';
+  return week ? `Week ${week} of 8 · ${programmePhase(week, settings.revision, settings.eliteV12)}` : 'Block complete · saved weekly plan continues';
 }
 
 export function getTrainingPlanStatus(profile: StatusProfile, today: string, selectedDate = today) {
