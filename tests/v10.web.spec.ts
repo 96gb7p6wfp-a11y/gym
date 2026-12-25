@@ -128,6 +128,78 @@ test('home mobility customization persists without recording a workout', async (
   expect(state.sessions).toEqual([]);
 });
 
+test('V10.1 on a small phone adds a low pogo dose before CMJs through warm-up without changing the week', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const before = await seed(page, '10', '2026-11-04');
+  // Simulate the saved template from before V10.1.
+  before.plan[2].exercises = before.plan[2].exercises.filter(item => !item.optionalWork);
+  await page.evaluate(({ key, before }) => {
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    localStorage.setItem(key, JSON.stringify({ ...saved, profile: before }));
+  }, { key, before });
+  await page.reload();
+  await button(page, 'Start workout').click();
+  await button(page, 'Yes — fit to train').click();
+  const dialog = page.getByRole('dialog', { name: 'Ready to Train?' });
+  await expect(dialog.getByText(/8 planned jump contacts/)).toBeVisible();
+  await button(page, 'Pogo Jump · 2 × 10 reps').click();
+  await expect(dialog.getByText(/28 planned jump contacts/)).toBeVisible();
+  await button(page, 'Pogo Jump · 1 × 10 reps').click();
+  await expect(button(page, 'Pogo Jump · 2 × 10 reps')).toHaveAttribute('aria-pressed', 'false');
+  await expect(dialog.getByText(/18 planned jump contacts/)).toBeVisible();
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('v101-pogo.png') });
+  await button(page, 'Not yet').click();
+  await button(page, 'Quick warm-up').click();
+  await page.getByRole('dialog', { name: 'Warm-up', exact: true }).getByRole('button', { name: 'Start workout', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Current exercise' })).toBeVisible();
+  await page.reload();
+  const state = await read(page);
+  const [drive, pogo, cmj] = state.sessions[0].session.exercises;
+  expect([drive.exerciseId, pogo.exerciseId, cmj.exerciseId]).toEqual(['wall-drive', 'pogo', 'cmj']);
+  expect(pogo.logs).toHaveLength(1);
+  expect(pogo.logs[0].done).toBe(false);
+  expect(state.profile.plan).toEqual(before.plan);
+});
+
+test('Tuesday technique allows court accelerations separately from additional jumps', async ({ page }) => {
+  await seed(page, '10', '2026-11-03');
+  await page.getByRole('tab', { name: 'Train' }).click();
+  await page.getByRole('button', { name: /^Technique ·/ }).click();
+  await button(page, 'Start workout').click();
+  await button(page, 'Yes — fit to train').click();
+  await button(page, 'Approach Jump · 3 × 2 reps').click();
+  await expect(page.getByText(/6 planned jump contacts/)).toBeVisible();
+  await button(page, 'Approach Jump · 3 × 2 reps').click();
+  await button(page, '5 m Acceleration · 3 × 5 m').click();
+  await button(page, 'Yes — already warmed up').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Start workout', exact: true }).click();
+  await expect.poll(async () => (await read(page)).sessions.length).toBe(1);
+  const session = (await read(page)).sessions[0].session;
+  expect(session.programSessionId).toBe('v10-approach-technique');
+  expect(session.exercises.map((x: { exerciseId: string }) => x.exerciseId)).toEqual(['slow-approach-rhythm', 'penultimate-step', 'acceleration-sprint-5m']);
+  expect(session.exercises[2].logs).toHaveLength(3);
+});
+
+test('Sunday supports either hold and clears selections when readiness changes', async ({ page }) => {
+  await seed(page, '10', '2026-11-08');
+  await button(page, 'Start workout').click();
+  await button(page, 'Yes — fit to train').click();
+  const split = button(page, 'Split-Squat Isometric · 2 × 20 sec per side');
+  await split.click();
+  await button(page, 'Not quite').click();
+  await expect(split).toHaveCount(0);
+  await button(page, 'Yes — fit to train').click();
+  await expect(split).toHaveAttribute('aria-pressed', 'false');
+  await button(page, 'Standing Calf Isometric Hold · 2 × 30 sec').click();
+  await button(page, 'Yes — already warmed up').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Start workout', exact: true }).click();
+  await expect.poll(async () => (await read(page)).sessions.length).toBe(1);
+  const exercises = (await read(page)).sessions[0].session.exercises;
+  expect(exercises).toContainEqual(expect.objectContaining({ exerciseId: 'standing-calf-isometric', mode: 'timed', target: '30 sec' }));
+  expect(exercises).not.toContainEqual(expect.objectContaining({ exerciseId: 'split-squat-isometric' }));
+});
+
 test('Sunday match replaces Lower B and an unrecovered athlete can rest without recording sets', async ({ page }) => {
   await seed(page, '10', '2026-11-08');
   await page.getByRole('tab', { name: 'Train' }).click();

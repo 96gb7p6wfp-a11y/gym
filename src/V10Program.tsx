@@ -6,12 +6,18 @@ import { effectiveTrainingGuidance } from './training-guidance';
 import { ProgramDayPreview } from './V9ProgramUpgrade';
 
 function Progression() {
-  return <details className="v9-upgrade__day">
+  return <><details className="v9-upgrade__day">
+    <summary><span><strong>V10.1 · Jump and speed options</strong><small>Choose for one session in Ready to Train</small></span></summary>
+    <p><strong>Tuesday · Court only</strong><br />Up to 3 × 2 approach jumps and 3 × 5 m accelerations. Skip extra jumping when practice already covers it. Leave clear space to slow down.</p>
+    <p><strong>Wednesday · Before countermovement jumps</strong><br />Start with 1 × 10 low pogos. Only move to 2 × 10 if you feel comfortable through the next morning. Skip after heavy jumping or with calf or Achilles discomfort.</p>
+    <p><strong>Sunday · Recovered, no match</strong><br />Standing calf hold 2 × 30 sec and supported split-squat hold 2 × 20 sec per side. Choose either or both.</p>
+    <p>Rest 2–3 minutes between explosive sets. Stop if height, speed or control drops. Week 5 omits the extras. Week 8 keeps only approach testing from these options.</p>
+  </details><details className="v9-upgrade__day">
     <summary><span><strong>Eight-week progression</strong><small>Recovery in week 5 · Reassess in week 8</small></span></summary>
     {V10_PHASES.map(([week, title, advice]) => <p key={week}><strong>Week {week} · {title}</strong><br />{advice}</p>)}
     <p>Keep 1–2 reps in reserve. Consider a small load increase only after every working set reaches the top of the range with clean technique and enough reserve. Stop explosive sets if speed or control drops.</p>
     <p>After week 8 the base schedule continues. Missed sessions stay missed.</p>
-  </details>;
+  </details></>;
 }
 
 export function V10ProgramUpgrade({ profile, today, onApply, onClose, disabled }: {

@@ -11,6 +11,9 @@
 .pre-workout__question button[aria-pressed='true'] { border-color:var(--accent); background:var(--accent-soft); }
 .pre-workout__question button svg { flex-shrink:0; color:var(--accent); }
 .pre-workout__adjustment { margin:-10px 0 24px; }
+.pre-workout__extras { margin:0 0 16px; }
+.pre-workout__extras p { margin:6px 0 0; }
+.pre-workout__extras button { width:100%; }
 .pre-workout__adjustment p,.pre-workout__note,.pre-workout__guidance p { color:var(--sub); font-size:.8125rem; line-height:1.5; }
 .pre-workout__adjustment [role='group'] { display:grid; gap:8px; margin-top:8px; }
 .pre-workout__adjustment button { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; min-height:48px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--ink); font:inherit; font-size:.875rem; text-align:left; overflow-wrap:anywhere; }

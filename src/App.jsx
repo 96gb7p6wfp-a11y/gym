@@ -9,7 +9,7 @@ import { SetupRecovery } from './SetupRecovery';
 import { TrainingGuidanceForm } from './TrainingGuidanceForm';
 import { DayPrescriptionReset } from './DayPrescriptionReset';
 import { resolveV10Base } from './volleyball-v10-plan';
-import { v10RecoveryAdvice } from './v10-recovery';
+import { selectV10Work, v10RecoveryAdvice } from './v10-recovery';
 import { upgradeToV9, upgradeToV10 } from './master-program-upgrade';
 import { getV9DraftDisposition } from './v9-upcoming-workouts';
 import { SprintPerformance } from './SprintPerformance';
@@ -909,7 +909,8 @@ function GymApp({
       : applyTrainingGuidance(reference, effectiveTrainingGuidance(sourceProfile));
     return { ...resolved, plan, reference };
   }
-  function preWorkoutChoice(context, decision, fit = true, sourceProfile = profileRef.current) {
+  function preWorkoutChoice(context, decision, fit, selection = {}) {
+    const sourceProfile = profileRef.current;
     const feeling = decision === 'lighter' ? 'tired' : decision === 'recovery' ? 'poor' : fit ? 'normal' : null;
     const candidate = profileForPlanDate(context.date, sourceProfile) !== sourceProfile ? sourceProfile
       : withPreWorkoutReadiness(sourceProfile, context.date, feeling);
@@ -923,15 +924,19 @@ function GymApp({
     if (decision === 'lighter' && plan.kind === 'strength' && !/^(?:modified|lighter)/i.test(plan.name)) {
       plan = { ...plan, name: `Lighter — ${plan.name}`.slice(0, 80) };
     }
-    return { candidate, context: { ...resolved, plan, reference: resolved.reference ?? resolved.plan,
-      transient: decision === 'lighter' || decision === 'recovery' || resolved.readiness === 'yellow' || resolved.readiness === 'red',
+    const advice = v10RecoveryAdvice(context.date, plan, performance.data?.readiness ?? [], completedSessions, activityRecords);
+    const ready = fit && decision === 'scheduled' && !advice?.skipExtras && !['yellow', 'red'].includes(resolved.readiness);
+    const work = selectV10Work(plan, selection, ready, resolved.masterWeek);
+    return { candidate, options: work.options, context: { ...resolved, plan: work.plan, reference: resolved.reference ?? resolved.plan,
+      transient: work.plan !== plan || decision === 'lighter' || decision === 'recovery' || resolved.readiness === 'yellow' || resolved.readiness === 'red',
       readiness: feeling ? preWorkoutReadinessStatus(feeling) : undefined,
       guidanceAtPreparation: effectiveTrainingGuidance(sourceProfile) } };
   }
-  function preWorkoutRecommendation(decision) {
-    const { context } = preWorkoutChoice(preWorkoutContext, decision);
+  function preWorkoutRecommendation(decision, fit, selection) {
+    const { context, options } = preWorkoutChoice(preWorkoutContext, decision, fit, selection);
     const working = context.plan.exercises.filter(exercise => !exercise.optionalWork);
-    return { name: context.plan.name, kind: context.plan.kind, exercises: working.length,
+    return { name: context.plan.name, kind: context.plan.kind, exercises: working.length, options,
+      sessionId: context.plan.programSessionId, contacts: masterJumpContacts(context.plan).planned,
       sets: working.reduce((sum, exercise) => sum + exercise.sets, 0),
       changes: compareWorkoutPrescriptions(context.reference, context.plan),
       detail: decision === 'lighter' ? 'Only this session is adjusted. Review the exact changes below; your original workout stays saved.'
@@ -944,14 +949,14 @@ function GymApp({
     return { name: reference.name, exercises: working.length, sets: working.reduce((sum, exercise) => sum + exercise.sets, 0),
       differsFromScheduled: scheduled.kind !== eligibleOriginal.kind || compareWorkoutPrescriptions(scheduled, eligibleOriginal).length > 0 };
   }
-  async function confirmPreWorkout({ fit, decision, warmedUp }) {
+  async function confirmPreWorkout({ fit, decision, warmedUp, selection }) {
     if (!preWorkoutContext || checkingWorkoutRef.current || !loaded || loadError || profileSaving
       || sessionsRef.current.some(session => session.status === 'active')) return false;
     checkingWorkoutRef.current = true;
     try {
       if (decision === 'rest') { setPreWorkoutContext(null); toast('Rest selected. No session was recorded or plan changed.'); return true; }
       if (!(await flushPendingWrites())) return false;
-      const { candidate, context } = preWorkoutChoice(preWorkoutContext, decision, fit);
+      const { candidate, context } = preWorkoutChoice(preWorkoutContext, decision, fit, selection);
       if (context.date === today && candidate !== profileRef.current
         && !(await saveProfile(candidate, { notify: false }))) return false;
       const result = await beginWorkoutPreparation({ ...context,

@@ -21,6 +21,9 @@ export function ProgramDayPreview({ day, label, expanded = false }: { day: PlanD
       <strong>{exercise.name}</strong><span>{exercise.sets} × {exercise.target}{exercise.perSide ? ' / side' : ''}{exercise.restRange ? ` · ${exercise.restRange} rest` : exercise.rest ? ` · ${exercise.rest} sec rest` : ''}{exercise.targetRir != null ? ` · RIR ${exercise.targetRir}` : ''}</span>
       {exercise.equipmentLabel && <small>{exercise.equipmentLabel}</small>}
     </li>)}</ol> : <p>Rest, easy movement or actual sport exposure. No completed training is created.</p>}
+    {day.programRevision === '10' && day.exercises.some(item => item.optionalWork) && <section className="v9-upgrade__extra"><h4>Optional work</h4>
+      <ul>{day.exercises.filter(item => item.optionalWork).map(item => <li key={item.key}><strong>{item.name}</strong><span>Up to {item.sets} × {item.target}{item.perSide && ' per side'}</span></li>)}</ul>
+    </section>}
     {day.extraSession && <section className="v9-upgrade__extra"><h4>Optional · {day.extraSession.name}</h4><ul>{day.extraSession.exercises.map(exercise => <li key={exercise.key}><strong>{exercise.name}</strong><span>{exercise.sets} × {exercise.target}{exercise.optionalWork && ' · optional'}</span></li>)}</ul></section>}
   </details>;
 }
