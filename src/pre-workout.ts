@@ -15,6 +15,8 @@ export interface PreWorkoutChoice {
   decision: PreWorkoutDecision;
   warmedUp: boolean;
   selection?: V10Selection;
+  flags?: import('./adaptive-coach').ReadinessFlag[];
+  adaptive?: boolean;
 }
 export const preWorkoutReadinessStatus = (feeling: PreWorkoutFeeling): MasterReadiness =>
   feeling === 'normal' ? 'green' : feeling === 'tired' ? 'yellow' : 'red';
@@ -74,4 +76,30 @@ export function reduceUnprogrammedWorkout(plan: PlanDay): PlanDay {
     durationRange: `About ${minutes} min · estimate`,
     warmup: plan.warmup?.filter(step => !/jump|pogo|throw|sprint/i.test(step.name)),
     note: `You chose lighter training: explosive work omitted and one set removed from longer weighted exercises. Keep comfortable controlled movement with more reserve. ${plan.note}`.slice(0, 500) };
+}
+
+export const readinessOptions = [
+  ['energy', 'Low energy'], ['sleep', 'Poor sleep'], ['sore', 'Sore muscles'], ['stress', 'High stress'],
+  ['practice', 'Hard PE / practice'], ['match', 'Recent match'], ['short', 'Short on time'], ['pain', 'Pain / instability'],
+] as const;
+
+/** The schedule resolver has already applied the phase and removed high impact
+ * work once. Adjust the executable copy only, including its actual timer. */
+export function adaptStrengthDose(plan: PlanDay, lighter: boolean, short: boolean): PlanDay {
+  if (plan.kind !== 'strength' || (!lighter && !short)) return plan;
+  const priority = ['pullup', 'incline-a', 'row', 'cuff', 'wall-drive', 'cmj', 'hack', 'bulgarian', 'leg-curl',
+    'soleus', 'incline-b', 'pulldown', 'pallof', 'leg-press', 'step-up', 'hip-thrust'];
+  const essential = plan.exercises.filter(item => priority.some(id => item.key === 'master-v10-' + id));
+  const rows = short ? (essential.length >= 3 ? essential : plan.exercises).filter(item => !item.optionalWork).slice(0, 6) : plan.exercises;
+  const exercises = rows.map(({ superset: _pair, ...item }) => {
+    const rest = lighter && item.rest ? Math.min(600, item.rest + 30) : item.rest;
+    return { ...item, sets: short ? Math.min(2, item.sets) : item.sets, rest,
+      ...(lighter && item.rest ? { restRange: rest + ' sec' } : {}),
+      ...(lighter && !item.preparationOnly && (item.targetRir != null || item.mode === 'weight')
+        ? { targetRir: Math.max(item.targetRir ?? (10 - (item.targetRpe ?? 7)), 3), targetRpe: Math.min(item.targetRpe ?? 7, 7) } : {}) };
+  });
+  if (!exercises.length) return preWorkoutRecovery(plan);
+  const minutes = Math.max(5, Math.round((exercises.reduce((sum, item) => sum + (item.rest + 40) * item.sets, 0) / 60 + 6) / 5) * 5);
+  return { ...plan, exercises, minutes, durationRange: 'About ' + minutes + ' min', name: (short ? 'Short · ' + plan.name : plan.name).slice(0, 80),
+    ...(lighter ? { note: 'Easy strength today. Leave at least three reps in reserve. Stop painful movements. No catch-up sets.' } : {}) };
 }

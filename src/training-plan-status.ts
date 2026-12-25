@@ -9,6 +9,7 @@ const originalPlan = JSON.stringify(ProfileSchema.parse(DEFAULT_PROFILE).plan);
 
 /** A saved program revision is independent of the installed app version. */
 export function trainingPlanVersion(settings?: MasterProgramSettings): string {
+  if (settings?.adaptiveV11) return 'V11';
   return settings?.revision ? `V${settings.revision}` : settings ? 'Original master plan' : 'Saved weekly plan';
 }
 

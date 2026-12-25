@@ -14,7 +14,8 @@ import { upgradeToV9, upgradeToV10 } from './master-program-upgrade';
 import { getV9DraftDisposition } from './v9-upcoming-workouts';
 import { SprintPerformance } from './SprintPerformance';
 import { PreWorkoutCheck } from './PreWorkoutCheck';
-import { withPreWorkoutReadiness, preWorkoutReadinessStatus, preWorkoutRecovery, reduceUnprogrammedWorkout } from './pre-workout';
+import { coachSession } from './adaptive-coach';
+import { adaptStrengthDose, withPreWorkoutReadiness, preWorkoutReadinessStatus, preWorkoutRecovery, reduceUnprogrammedWorkout } from './pre-workout';
 import { SundayMatchSchedule } from './SundayMatchSchedule';
 import { getCalendarMatch, getCoachRecords, getDailyReadiness, getCoachReadinessStatus, getCoachPhase, migrateLegacyMatchSchedule, saveCalendarMatch, sundayForDate } from './coach-schedule';
 import { resolveV9PlanningBase } from './volleyball-master-plan';
@@ -557,6 +558,7 @@ function GymApp({
     const warmupIsCurrent = draft && (draft.customized !== false || resolved !== recommended) && draft.readiness === readiness;
     return { date, day, slot, plan, draft, savedDraft, masterWeek, warmupIsCurrent, protectedDraft, v9Draft, readiness };
   }
+  const preflightPlan = preWorkoutContext && (preWorkoutContext.plan ?? workoutForDate(preWorkoutContext.date, preWorkoutContext.slot).plan);
   const selectedContext = workoutForDate(selectedDate, extraSessionVisible ? 'extra' : 'main');
   const { plan: selectedPlan, slot: selectedSlot } = selectedContext;
   const todayContext = workoutForDate(today);
@@ -614,7 +616,7 @@ function GymApp({
     return context.slot === 'extra' ? week[context.day].extraSession ?? week[context.day] : week[context.day];
   }
   function programmeSourceInfo(context) {
-    if (context.plan.programRevision === '10') return context.protectedDraft ? 'The date edit stays saved. The current match schedule takes priority.' : context.draft?.customized ? 'V10 · Edited for this date' : 'Base plan · V10';
+    if (context.plan.programRevision === '10') return context.protectedDraft ? 'The date edit stays saved. The current match schedule takes priority.' : context.draft?.customized ? 'Edited for this date' : masterSettings?.adaptiveV11 ? 'Base plan · V11' : 'Base plan · V10';
     if (context.protectedDraft && context.savedDraft?.plan.programRevision === '9' && context.plan.programRevision !== '9') return 'A saved V9 date edit is kept for recovery. Your restored training program is used for this date.';
     if (context.plan.programRevision !== '9') return undefined;
     const base = programmeBaseFor(context);
@@ -755,11 +757,16 @@ function GymApp({
     );
   }
   React.useEffect(() => setExtraSessionVisible(!1), [selectedDay, weekStart]);
-  function updateExercise(e, t) {
-    updateSession((n) => ({
-      ...n,
-      exercises: n.exercises.map((n) => (n.key === e ? t(n) : n)),
-    }));
+  function updateExercise(key, change) {
+    const current = sessionsRef.current.find(session => session.id === (editingHistoryId ?? activeSession?.id));
+    if (!current) return;
+    const next = { ...current, exercises: current.exercises.map(exercise => exercise.key === key ? change(exercise) : exercise) };
+    queueSession(coachSession(next, sessionsRef.current, key), true);
+  }
+  function changePainStatus(key, action) {
+    updateExercise(key, exercise => action === 'stop'
+      ? { ...exercise, stoppedForPain: true, timerSetId: null, runningSince: null }
+      : action === 'review' ? { ...exercise, painReview: false } : { ...exercise, stoppedForPain: false });
   }
   function togglePreparation(phase, key, done, skipped) {
     updateSession(session => ({
@@ -842,7 +849,8 @@ function GymApp({
     // A set edit is training data, not a debounce-only UI draft. The local
     // client writes synchronously before its promise settles, so a refresh or
     // process termination immediately after typing retains the last valid edit.
-    queueSession({ ...current, exercises: current.exercises.map(entry => entry === exercise ? updated : entry) }, true);
+    const next = { ...current, exercises: current.exercises.map(entry => entry === exercise ? updated : entry) };
+    queueSession(exercise.logs.some(row => row.id === t && row.done) ? coachSession(next, sessionsRef.current, e) : next, true);
   }
   async function saveDayDraft(plan, { date = selectedDate, slot = selectedSlot, override = false,
     customized = findSessionDraft(profile.sessionDrafts, date, slot)?.customized ?? !!findSessionDraft(profile.sessionDrafts, date, slot) } = {}) {
@@ -887,6 +895,7 @@ function GymApp({
     setPreWorkoutContext({ date: context.date, slot: context.slot });
   }
   function preWorkoutOriginal(context, sourceProfile = profileRef.current) {
+    if (context.templateWorkout) return { ...context, reference: context.plan };
     // Derive a normal eligible base, then apply this explicit answer once. A
     // stale draft's readiness stamp cannot prove its dose was actually reduced.
     const eligibleProfile = withPreWorkoutReadiness(profileForPlanDate(context.date, sourceProfile), context.date, 'normal');
@@ -909,54 +918,67 @@ function GymApp({
       : applyTrainingGuidance(reference, effectiveTrainingGuidance(sourceProfile));
     return { ...resolved, plan, reference };
   }
-  function preWorkoutChoice(context, decision, fit, selection = {}) {
+  function preWorkoutChoice(context, decision, fit, selection = {}, flags = [], adaptive = false) {
     const sourceProfile = profileRef.current;
-    const feeling = decision === 'lighter' ? 'tired' : decision === 'recovery' ? 'poor' : fit ? 'normal' : null;
+    const feeling = adaptive && fit ? 'normal' : decision === 'lighter' ? 'tired' : decision === 'recovery' ? 'poor' : fit ? 'normal' : null;
     const candidate = profileForPlanDate(context.date, sourceProfile) !== sourceProfile ? sourceProfile
       : withPreWorkoutReadiness(sourceProfile, context.date, feeling);
     // Confirm the same executable dose used by Preview. Returning to the
     // unadjusted original requires a separate, explicit training decision.
-    const resolved = decision === 'original' ? preWorkoutOriginal(context, sourceProfile)
+    const resolved = context.templateWorkout ? context : decision === 'original' ? preWorkoutOriginal(context, sourceProfile)
       : workoutForDate(context.date, context.slot, false, sourceProfile);
+    const postMatch = resolved.day === 0 && resolved.plan.programSessionId === 'v10-upper-a'
+      && !resolved.readiness && getCalendarMatch(sourceProfile.masterProgram, dateKey(addDays(new Date(context.date + 'T12:00:00'), -1))).scheduled;
     let plan = decision === 'recovery' ? preWorkoutRecovery(resolved.plan)
-      : decision === 'lighter' && resolved.readiness !== 'yellow' && resolved.readiness !== 'red' ? ['9', '10', '13.1', '8.1'].includes(resolved.plan.programRevision)
+      : decision === 'lighter' && !postMatch && resolved.readiness !== 'yellow' && resolved.readiness !== 'red' ? ['9', '10', '13.1', '8.1'].includes(resolved.plan.programRevision)
         ? applyMasterReadiness(resolved.plan, 'yellow') : reduceUnprogrammedWorkout(resolved.plan) : resolved.plan;
     if (decision === 'lighter' && plan.kind === 'strength' && !/^(?:modified|lighter)/i.test(plan.name)) {
       plan = { ...plan, name: `Lighter — ${plan.name}`.slice(0, 80) };
     }
-    const advice = v10RecoveryAdvice(context.date, plan, performance.data?.readiness ?? [], completedSessions, activityRecords);
-    const ready = fit && decision === 'scheduled' && !advice?.skipExtras && !['yellow', 'red'].includes(resolved.readiness);
+    const advice = v10RecoveryAdvice(context.date, plan, performance.data?.readiness ?? [], completedSessions, activityRecords, adaptive);
+    const lighter = decision === 'lighter' || decision === 'scheduled' && (resolved.readiness === 'yellow' || postMatch);
+    const short = flags.includes('short') && decision !== 'original';
+    const phase = adaptive && sourceProfile.masterProgram ? getCoachPhase(sourceProfile.masterProgram, context.date).phase : 'normal';
+    const steady = !fit || advice?.skipExtras || phase !== 'normal' || ['yellow','red'].includes(resolved.readiness)
+      || plan.programRevision === '10' && [1, 2].includes(resolved.masterWeek) || /primer|deload|evaluation/i.test(plan.name);
+    const coaching = adaptive && plan.kind === 'strength'
+      ? { dose: lighter ? 'lighter' : steady ? 'steady' : 'build', flags, volleyballSoon: context.date === today && volleyballIsSoon() }
+      : undefined;
+    if (coaching) plan = adaptStrengthDose(plan, lighter, short);
+    const ready = !lighter && fit && decision === 'scheduled' && !advice?.skipExtras && !['yellow', 'red'].includes(resolved.readiness);
     const work = selectV10Work(plan, selection, ready, resolved.masterWeek);
-    return { candidate, options: work.options, context: { ...resolved, plan: work.plan, reference: resolved.reference ?? resolved.plan,
-      transient: work.plan !== plan || decision === 'lighter' || decision === 'recovery' || resolved.readiness === 'yellow' || resolved.readiness === 'red',
+    return { candidate, options: work.options, context: { ...resolved, coaching, plan: work.plan, reference: resolved.reference ?? resolved.plan,
+      transient: resolved.transient || !!coaching && (lighter || short) || work.plan !== plan || decision === 'lighter' || decision === 'recovery' || resolved.readiness === 'yellow' || resolved.readiness === 'red',
       readiness: feeling ? preWorkoutReadinessStatus(feeling) : undefined,
       guidanceAtPreparation: effectiveTrainingGuidance(sourceProfile) } };
   }
-  function preWorkoutRecommendation(decision, fit, selection) {
-    const { context, options } = preWorkoutChoice(preWorkoutContext, decision, fit, selection);
+  function preWorkoutRecommendation(decision, fit, selection, flags, adaptive) {
+    const { context, options } = preWorkoutChoice(preWorkoutContext, decision, fit, selection, flags, adaptive);
     const working = context.plan.exercises.filter(exercise => !exercise.optionalWork);
     return { name: context.plan.name, kind: context.plan.kind, exercises: working.length, options,
       sessionId: context.plan.programSessionId, contacts: masterJumpContacts(context.plan).planned,
       sets: working.reduce((sum, exercise) => sum + exercise.sets, 0),
       changes: compareWorkoutPrescriptions(context.reference, context.plan),
-      detail: decision === 'lighter' ? 'Only this session is adjusted. Review the exact changes below; your original workout stays saved.'
+      detail: context.coaching?.dose === 'lighter' ? 'One load step easier where possible, more reserve and longer rest. Your saved plan stays intact.'
+        : decision === 'lighter' ? 'Only this session is adjusted. Review the exact changes below; your original workout stays saved.'
         : decision === 'original' ? 'Saved exercise targets, subject to your current medical guidance. This choice does not report that you feel recovered.' : undefined };
   }
   function preWorkoutReference() {
     const { reference, plan: eligibleOriginal } = preWorkoutOriginal(preWorkoutContext);
-    const scheduled = workoutForDate(preWorkoutContext.date, preWorkoutContext.slot).plan;
+    const scheduled = preWorkoutContext.plan ?? workoutForDate(preWorkoutContext.date, preWorkoutContext.slot).plan;
     const working = reference.exercises.filter(exercise => !exercise.optionalWork);
     return { name: reference.name, exercises: working.length, sets: working.reduce((sum, exercise) => sum + exercise.sets, 0),
       differsFromScheduled: scheduled.kind !== eligibleOriginal.kind || compareWorkoutPrescriptions(scheduled, eligibleOriginal).length > 0 };
   }
-  async function confirmPreWorkout({ fit, decision, warmedUp, selection }) {
+  async function confirmPreWorkout({ fit, decision, warmedUp, selection, flags, adaptive }) {
     if (!preWorkoutContext || checkingWorkoutRef.current || !loaded || loadError || profileSaving
       || sessionsRef.current.some(session => session.status === 'active')) return false;
     checkingWorkoutRef.current = true;
     try {
       if (decision === 'rest') { setPreWorkoutContext(null); toast('Rest selected. No session was recorded or plan changed.'); return true; }
       if (!(await flushPendingWrites())) return false;
-      const { candidate, context } = preWorkoutChoice(preWorkoutContext, decision, fit, selection);
+      const { candidate, context } = preWorkoutChoice(preWorkoutContext, decision, fit, selection, flags, adaptive);
+      if (adaptive && (flags?.includes('pain') || v10RecoveryAdvice(context.date, preflightPlan, performance.data?.readiness ?? [], completedSessions, activityRecords, true)?.pain)) return false;
       if (context.date === today && candidate !== profileRef.current
         && !(await saveProfile(candidate, { notify: false }))) return false;
       const result = await beginWorkoutPreparation({ ...context,
@@ -979,7 +1001,7 @@ function GymApp({
     if (context.protectedDraft || context.transient) setProtectedPreparation(draft);
     else if (!(await saveDayDraft(plan, { date: context.date, slot: context.slot, override: draft.warmupOverride }))) return false;
     setWarmupContext({ date: context.date, day: context.day, slot: context.slot, protectedDraft: context.protectedDraft,
-      transient: context.transient, guidanceAtPreparation: context.guidanceAtPreparation, customWorkout: context.customWorkout, templateWorkout: context.templateWorkout });
+      transient: context.transient, coaching: context.coaching, guidanceAtPreparation: context.guidanceAtPreparation, customWorkout: context.customWorkout, templateWorkout: context.templateWorkout });
     return true;
   }
   async function startMainWorkout(options = {}, prepared = null) {
@@ -1037,7 +1059,8 @@ function GymApp({
           draft.customized !== false || context.templateWorkout || ['9', '10'].includes(plan.customizedForProgram))) return exercise;
         return { ...exercise, logs: exercise.logs.map(log => ({ ...log, kg: exercise.defaultKg, inputSources: { ...log.inputSources, kg: 'manual' } })) };
       });
-      const savedSession = SessionSchema.parse(session);
+      const savedSession = SessionSchema.parse(context.coaching
+        ? coachSession({ ...session, coaching: context.coaching }, latestSessions) : session);
       // Do not expose an active session until its first write succeeds. An
       // optimistic queued start can otherwise lock preflight behind a phantom
       // active workout when storage is full or another window wins the race.
@@ -1150,6 +1173,9 @@ function GymApp({
     let i = r?.exercises.find(entry => entry.key === e);
     let a = i?.logs.find(entry => entry.id === t);
     if (!r || !i || !a || a.done === n) return false;
+    if (n && r.status === 'active' && (i.stoppedForPain || i.painReview)) {
+      toast.error('This movement is stopped. Review symptoms before training.'); return false;
+    }
     let o = i.mode === `timed` ? (editingHistoryId ? a.seconds : recordedTimedSetSeconds(i, a, Date.now())) :
       (i.runningSince === null
         ? null
@@ -1178,7 +1204,8 @@ function GymApp({
       ...entry, elapsedMs: elapsedTime(entry.elapsedMs, entry.runningSince, s), runningSince: null,
     });
     const candidate = { ...r, exercises };
-    const completed = n ? carryForwardAfterCompletion(candidate, target) : candidate;
+    const completed = candidate.coaching && candidate.status === 'active' ? coachSession(candidate, sessionsRef.current, e)
+      : n ? carryForwardAfterCompletion(candidate, target) : candidate;
     try {
       const result = requestLocalSync('/api/tracker', { action: 'session', session: completed,
         expectedVersion: sessionVersionsRef.current.get(r.id) ?? 0 });
@@ -1426,6 +1453,11 @@ function GymApp({
     const plan = applyTrainingGuidance(workout, guidance);
     // Starting a template makes a transient session, never a date edit or a
     // recurring-plan update. Cancelling preparation leaves those sources intact.
+    if (masterSettings?.adaptiveV11 && plan.kind === 'strength') {
+      setPreWorkoutContext({ date: selectedDate, day: selectedDay, slot: selectedSlot, plan, transient: true, templateWorkout: true,
+        ...(returnToBuilder ? { customWorkout: structuredClone(workout) } : {}) });
+      setWorkoutChooserOpen(false); setTab('train'); return true;
+    }
     const started = await beginWorkoutPreparation({ date: selectedDate, day: selectedDay, slot: selectedSlot,
       plan, transient: true, templateWorkout: true, guidanceAtPreparation: guidance,
       ...(returnToBuilder ? { customWorkout: structuredClone(workout) } : {}) }, false);
@@ -1447,7 +1479,7 @@ function GymApp({
         }),
       })) };
     }
-    queueSession(SessionSchema.parse(next), true);
+    queueSession(SessionSchema.parse(coachSession(next, sessionsRef.current)), true);
     if (!(await flushPendingWrites())) throw new Error('Your workout could not save. Retry before making another change.');
   }
   async function saveNutritionProfile(values) {
@@ -1676,10 +1708,10 @@ function GymApp({
     if (!(await flushAllWrites())) return false;
     const fresh = await requestTracker();
     if (v10Review.date !== today || v10Review.version !== profileVersionRef.current || fresh.profileVersion !== v10Review.version) {
-      throw new Error('Your setup or date changed. Close and review V10 again.');
+      throw new Error('Your setup or date changed. Close and review the plan again.');
     }
-    const saved = await saveProfile(upgradeToV10(profileRef.current, today), { notify: false, checkpoint: true });
-    if (saved) { toast.success('V10 applied. You can restore the previous programme in Training plan.'); setV10Review(null); }
+    const saved = await saveProfile(upgradeToV10(profileRef.current, today, Date.now(), v10Review.adaptive), { notify: false, checkpoint: true });
+    if (saved) { toast.success((v10Review.adaptive ? 'V11' : 'V10') + ' applied. You can restore the previous programme in Training plan.'); setV10Review(null); }
     return saved;
   }
   function reviewProgram() {
@@ -2060,7 +2092,8 @@ function GymApp({
                     disabled={saving || !!loadError} /></section> : <>
                   {currentSession.kind === 'sport' && <section className="sport-reflection" aria-label="Volleyball reflection"><h3>How did training feel?</h3><p>What went well? One thing to work on next time.</p><label className="sr-only" htmlFor="volleyball-reflection">Volleyball reflection</label><textarea id="volleyball-reflection" maxLength={2000} placeholder="Energy, jumps, hitting, or one small win…" value={currentSession.notes} onChange={event => updateSession(session => ({ ...session, notes: event.target.value }))} /><TrainingExposureFields expanded={sessionIsV10} value={currentSession.trainingExposure} onChange={trainingExposure => updateSession(session => ({ ...session, trainingExposure }))} defaultSport={reflectionSport} disabled={saving || !!loadError} /></section>}
                   <SessionExerciseArea sport={currentSession.kind === 'sport'} editing={!!editingHistoryId}>
-                  <FocusedWorkout onLoadIncrementChange={(key, loadIncrementKg) => updateExercise(key, exercise => ({ ...exercise, loadIncrementKg }))} athleteMode={athleteMode} onEquipmentChange={(key, label) => updateExercise(key, exercise => editingHistoryId ? { ...exercise, equipmentLabel: label }
+                  <FocusedWorkout onPain={currentSession.coaching && !editingHistoryId ? changePainStatus : undefined}
+                  onLoadIncrementChange={(key, loadIncrementKg) => updateExercise(key, exercise => ({ ...exercise, loadIncrementKg }))} athleteMode={athleteMode} onEquipmentChange={(key, label) => updateExercise(key, exercise => editingHistoryId ? { ...exercise, equipmentLabel: label }
                     : changeDraftEquipment(exercise, label, (target, index) => comparablePrevious(target, currentSession.date, currentSession.id, index)))} sessionId={currentSession.id} exercises={currentSession.exercises} now={now} editing={!!editingHistoryId}
                   sessions={completedSessions} date={currentSession.date}
                   context={{ readiness: performance.data?.readiness.find(row => row.date === currentSession.date),
@@ -2593,6 +2626,7 @@ function GymApp({
             onNutritionProfileChange={saveNutritionProfile} volleyballSchedule={volleyballSchedule} initialAction={nutritionAction} onActionHandled={() => setNutritionAction(null)} onWeightEntryClose={progressReturn?.kind === `nutrition` ? returnToProgress : undefined} onOpenRoutine={(date) => { setRoutineDate(date); setMoreView(`routine`); }} />}
           {moreView === `plan` && <>
           {loaded && <TrainingPlanStatus profile={profile} today={today} selectedDate={selectedDate} />}
+          {!masterSettings?.adaptiveV11 && loaded && !loadError && <button type="button" className="program-review-row" onClick={() => setV10Review({ version: profileVersionRef.current, date: today, adaptive: true })}><span>Adaptive coaching</span><strong>Preview V11<ChevronRight size={17} /></strong></button>}
           {!v10 && loaded && !loadError && <button type="button" className="program-review-row" onClick={reviewV10}><span>V10 Volleyball Athlete Programme</span><strong>Preview V10<ChevronRight size={17} /></strong></button>}
           {programOffer && <button type="button" className="program-review-row" onClick={reviewProgram}><span>{programOffer}</span><strong>Review plan<ChevronRight size={17} aria-hidden="true" /></strong></button>}
 
@@ -2601,7 +2635,7 @@ function GymApp({
             return <article className={`plan-day${date === today ? ' is-today' : ''}`} key={t}><div className="plan-day__date"><span>{WEEKDAYS[t].slice(0, 3)}</span><strong>{addDays(weekStart, t).getDate()}</strong></div><details className="plan-day-details"><summary><strong>{getSessionPurpose(e, t).title}</strong><span>{e.kind === 'sport' && e.name === 'Volleyball' ? `${volleyballSchedule.startTime}–${volleyballSchedule.endTime}` : /match/i.test(e.name) ? `Match · ${e.startTime ?? 'time not set'}` : `${e.durationRange ?? `${e.minutes} min`} · ${getSessionPurpose(e, t).subtitle}`}{recorded ? ' · Recorded' : date === today ? ' · Today' : ''}</span><ChevronRight size={16} /></summary><PlanDayDetails plan={e} /></details><button type="button" className="icon-button" aria-label={`Edit ${WEEKDAYS[t]}`} disabled={!loaded} onClick={() => editPlanDay(t)}>{recorded ? <Check size={17} /> : <Ellipsis size={20} />}</button>{e.extraSession && <div className="plan-day__extra"><details className="plan-day-details"><summary><strong>{shortSessionName(e.extraSession.name)}</strong><span>{e.extraSession.minutes} min</span><ChevronRight size={15} /></summary><PlanDayDetails plan={e.extraSession} /></details><button className="text-button" disabled={!loaded} onClick={() => editPlanDay(t, true)}><Pencil size={14} />Edit primer</button></div>}</article>;
           })}</div></section>
           {athleteMode && <details className="plan-schedule"><summary>Volleyball schedule <span>{volleyballSchedule.startTime}–{volleyballSchedule.endTime}</span></summary><TrainingSchedule schedule={volleyballSchedule} onSave={saveVolleyballSchedule} /></details>}
-          <details className="native-program-options"><summary>Programme & customization</summary>{v10 ? <V10Settings onRestore={profile.masterProgramBackup ? restorePreviousProgram : undefined} onCalendar={() => { selectTrainingDate(sundayForDate(today)); setTab('train'); }} disabled={profileSaving || !loaded} /> : <VolleyballMasterProgram onOpenCalendar={() => { selectTrainingDate(sundayForDate(today)); setTab('train'); }} onReviewV9={reviewV9Program} settings={masterSettings} guidance={trainingGuidance} upgradeReview={upgradeReview} upgradePreview={upgradePreview} defaultStartDate={profile.masterProgram ? dateKey(addDays(new Date(`${masterWeekStart(today)}T12:00:00`), 7)) : masterWeekStart(today)} selectedDate={selectedDate} today={today} basePlan={profile.plan} matchWeekend={profile.masterMatchWeekend} onSave={saveMasterProgram} onUpgrade={upgradeProgram} onRestorePrevious={restorePreviousProgram} hasPreviousPlan={!!profile.masterProgramBackup} upgradeOpen={programUpgradeOpen} onUpgradeOpenChange={setProgramUpgradeOpen} disabled={profileSaving || !loaded} />}
+          <details className="native-program-options"><summary>Programme & customization</summary>{v10 ? <V10Settings adaptive={masterSettings?.adaptiveV11} onRestore={profile.masterProgramBackup ? restorePreviousProgram : undefined} onCalendar={() => { selectTrainingDate(sundayForDate(today)); setTab('train'); }} disabled={profileSaving || !loaded} /> : <VolleyballMasterProgram onOpenCalendar={() => { selectTrainingDate(sundayForDate(today)); setTab('train'); }} onReviewV9={reviewV9Program} settings={masterSettings} guidance={trainingGuidance} upgradeReview={upgradeReview} upgradePreview={upgradePreview} defaultStartDate={profile.masterProgram ? dateKey(addDays(new Date(`${masterWeekStart(today)}T12:00:00`), 7)) : masterWeekStart(today)} selectedDate={selectedDate} today={today} basePlan={profile.plan} matchWeekend={profile.masterMatchWeekend} onSave={saveMasterProgram} onUpgrade={upgradeProgram} onRestorePrevious={restorePreviousProgram} hasPreviousPlan={!!profile.masterProgramBackup} upgradeOpen={programUpgradeOpen} onUpgradeOpenChange={setProgramUpgradeOpen} disabled={profileSaving || !loaded} />}
           {!profile.masterProgram && <details className="plan-program"><summary>Jump training block</summary>
           <section className={`panel program-overview`}>
             <div className={`panel-heading`}>
@@ -2663,7 +2697,7 @@ function GymApp({
         {restFinished.needsAudioTap && <button type="button" className="text-button" onClick={() => { openSettings(`appearance`); setTimeout(() => document.querySelector('.timer-sound-settings')?.scrollIntoView({ block: 'start' }), 0); }}>Check sound</button>}
         <button type="button" className="icon-button" aria-label="Dismiss rest complete" onClick={() => setRestFinished(null)}><X size={18} /></button>
       </section>}
-      <V10ProgramUpgrade open={!!v10Review} onClose={() => setV10Review(null)} profile={profile} today={today} onApply={applyV10Program} disabled={!loaded || profileSaving || !!loadError} />
+      <V10ProgramUpgrade adaptive={v10Review?.adaptive} open={!!v10Review} onClose={() => setV10Review(null)} profile={profile} today={today} onApply={applyV10Program} disabled={!loaded || profileSaving || !!loadError} />
       <V9ProgramUpgrade open={v9UpgradeOpen} onOpenChange={setV9UpgradeOpen} profile={profile} today={today} activeDates={sessions.filter(session => session.status === 'active').map(session => session.date)} onApply={applyV9Program} disabled={!loaded || profileSaving || !!loadError} />
       <WorkoutPlanPreview open={previewContext !== null} onOpenChange={open => { if (!open) setPreviewContext(null); }} plan={previewWorkout.plan}
         prescription={previewPrescription} basePlan={programmeBaseFor(previewWorkout)} sourceInfo={programmeSourceInfo(previewWorkout)} onReviewV9Draft={previewWorkout.protectedDraft && previewWorkout.plan.programRevision === '9' ? () => { setPreviewContext(null); reviewV9Program(); } : undefined} onReviewProgram={reviewTrainingGuidance}
@@ -2684,8 +2718,9 @@ function GymApp({
         disabled={profileSaving || !loaded || !!loadError || !!activeSession} />}
       <Dialog open={todayActivitiesOpen} onOpenChange={setTodayActivitiesOpen}><DialogContent className="app-dialog"><DialogHeader><DialogTitle>Today’s activities</DialogTitle><DialogDescription>{formatDate(today)} · recorded outside your workout</DialogDescription></DialogHeader><ExtraActivities date={today} bodyWeight={profile.bodyWeight} records={activityRecords} onSave={saveExtraActivity} disabled={!loaded || !!loadError} /></DialogContent></Dialog>
       {preWorkoutContext && <PreWorkoutCheck key={`${preWorkoutContext.date}-${preWorkoutContext.slot}`} date={preWorkoutContext.date}
-        name={workoutForDate(preWorkoutContext.date, preWorkoutContext.slot).plan.name}
-        recoveryAdvice={v10 ? v10RecoveryAdvice(preWorkoutContext.date, workoutForDate(preWorkoutContext.date, preWorkoutContext.slot).plan, performance.data?.readiness ?? [], completedSessions, activityRecords) : undefined}
+        name={preflightPlan.name} strength={preflightPlan.kind === 'strength'}
+        adaptiveDefault={!!masterSettings?.adaptiveV11 && preflightPlan.kind === 'strength'}
+        recoveryAdvice={v10RecoveryAdvice(preWorkoutContext.date, preflightPlan, performance.data?.readiness ?? [], completedSessions, activityRecords, true)}
         disabled={!loaded || profileSaving || saving || !!loadError || !!activeSession}
         guidanceLimited={!!trainingGuidance && (trainingGuidance.impact !== 'cleared' || trainingGuidance.heavyLifting !== 'cleared')}
         onOpenChange={open => { if (!open) setPreWorkoutContext(null); }}

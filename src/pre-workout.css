@@ -52,3 +52,7 @@
 .warmup-flow__step-copy .warmup-flow__step-name { font-weight:650; }
 .warmup-flow__steps li.is-complete .warmup-flow__step-name { color:var(--accent); }
 .warmup-flow-sheet .warmup-flow__ramp { border-left:3px solid var(--accent); padding-inline:12px; }
+.coach-enable { display:flex; align-items:center; gap:10px; min-height:44px; margin:-8px 0 12px; font-size:.875rem; }
+.coach-enable input { width:20px; height:20px; accent-color:var(--accent); }
+.pre-workout-sheet .coach-readiness button { min-height:44px; padding:8px 10px; font-size:.875rem; font-weight:550; }
+.pre-workout-sheet .coach-readiness button:last-child[aria-pressed=true] { border-color:currentColor; color:var(--danger, #bc4841); }

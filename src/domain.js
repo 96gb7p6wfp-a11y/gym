@@ -959,6 +959,12 @@ var optionalAmount = (e) => zNumber().finite().min(0).max(e).nullable(),
       `The end time must be after the start time.`).optional(),
   }),
   SetLogSchema = zObject({
+    // Keep the suggested target separate from what was actually performed.
+    coach: zObject({
+      kg: optionalAmount(2000), reps: zNumber().int().min(0).max(1000).nullable(),
+      reason: zEnum(['baseline', 'load', 'reps', 'hold', 'lighter', 'hard', 'easy', 'quality', 'steady', 'last', 'planned']),
+    }).optional(),
+    formBreak: zBoolean().optional(),
     originalSetIndex: zNumber().int().min(0).safe().optional(),
     id: zString().min(1).max(80),
     kg: optionalAmount(2e3),
@@ -977,6 +983,8 @@ var optionalAmount = (e) => zNumber().finite().min(0).max(e).nullable(),
     plannedDefaults: zObject({ kg: zLiteral(true).optional(), reps: zLiteral(true).optional() }).strict().optional(),
   }),
   SessionExerciseSchema = ExerciseSchema.extend({
+    stoppedForPain: zBoolean().optional(),
+    painReview: zBoolean().optional(),
     logs: zArray(SetLogSchema).min(1).max(30),
     elapsedMs: zNumber().min(0).max(6048e5),
     runningSince: zNumber().finite().min(0).nullable(),
@@ -992,6 +1000,11 @@ var optionalAmount = (e) => zNumber().finite().min(0).max(e).nullable(),
     }
   }),
   SessionSchema = zObject({
+    coaching: zObject({
+      dose: zEnum(['lighter', 'steady', 'build']),
+      volleyballSoon: zBoolean().optional(),
+      flags: zArray(zEnum(['energy', 'sleep', 'sore', 'stress', 'practice', 'match', 'short', 'pain'])).max(8).optional(),
+    }).optional(),
     id: zString().uuid(),
     date: zString()
       .regex(/^\d{4}-\d{2}-\d{2}$/)

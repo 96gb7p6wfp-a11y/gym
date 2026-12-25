@@ -2,12 +2,12 @@ import type { PlanDay, PlanExercise } from './workout-customization';
 import type { ReadinessEntry } from './performance-data';
 import type { TrainingExposure } from './training-exposure';
 
-type Observation = { date: string; deletedAt?: number | null; trainingExposure?: TrainingExposure; intensity?: string };
+type Observation = { date: string; programSessionId?: string; name?: string; deletedAt?: number | null; trainingExposure?: TrainingExposure; intensity?: string };
 
 /** A prompt for the athlete's own decision, never an inferred clearance or readiness score. */
 export function v10RecoveryAdvice(date: string, plan: PlanDay, reports: readonly ReadinessEntry[],
-  sessions: readonly (Observation & { status: string })[], activities: readonly { activity: Observation }[]) {
-  if (plan.programRevision !== '10' || plan.kind !== 'strength') return;
+  sessions: readonly (Observation & { status: string })[], activities: readonly { activity: Observation }[], adaptive = false) {
+  if ((!adaptive && plan.programRevision !== '10') || plan.kind !== 'strength') return;
   const sunday = plan.programSessionId === 'v10-lower-b';
   const after = new Date(Date.parse(date) - (sunday ? 2 : 1) * 86400000).toISOString().slice(0, 10);
   const recent = [...sessions.filter(row => row.status === 'completed'), ...activities.map(row => row.activity)]
@@ -16,7 +16,7 @@ export function v10RecoveryAdvice(date: string, plan: PlanDay, reports: readonly
   const pain = Object.values(report?.joints ?? {}).includes('pain');
   const sore = report?.soreness === 'high' || report?.energy === 'low' || Object.values(report?.joints ?? {}).includes('sore')
     || recent.some(({ trainingExposure: row }) => [row?.shoulderSoreness, row?.kneeSoreness, row?.achillesSoreness].includes('high'));
-  const hard = recent.some(row => row.intensity === 'hard' || (row.trainingExposure?.sessionRpe ?? 0) >= 8);
+  const hard = recent.some(row => row.programSessionId === 'v10-match' || /\bmatch\b/i.test(row.name ?? '') || row.intensity === 'hard' || (row.trainingExposure?.sessionRpe ?? 0) >= 8);
   const legSymptoms = recent.some(({ trainingExposure: row }) =>
     [row?.achillesSoreness, row?.kneeSoreness].some(value => value && value !== 'none'));
   const detail = pain ? 'You reported pain or instability today. Stop the provoking movement and get professional advice if symptoms persist or worsen.'
@@ -24,7 +24,7 @@ export function v10RecoveryAdvice(date: string, plan: PlanDay, reports: readonly
     : hard ? 'Recent training was logged as hard. Recheck fatigue before adding load or jumps.'
     : sunday ? 'Check recovery after Friday PE and volleyball. Choose rest or mobility if fatigue remains.'
     : 'Check soreness and movement quality. Stop painful work and seek guidance if symptoms worsen.';
-  return { detail, sunday, caution: pain || sore || hard, skipExtras: pain || sore || hard || legSymptoms };
+  return { detail, sunday, pain, caution: pain || sore || hard, skipExtras: pain || sore || hard || legSymptoms };
 }
 
 const movements = new Map([

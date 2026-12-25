@@ -160,6 +160,44 @@ export function createV10VolleyballMasterPlan(matchWeek = false): PlanDay[] {
   ]);
 }
 
+/** Keep the calendar and exercise keys of V10. Only the new template changes. */
+export function createV11VolleyballMasterPlan(matchWeek = false): PlanDay[] {
+  const week = createV10VolleyballMasterPlan();
+  const [upper, practice, lower, secondUpper, , , secondLower] = week;
+  const bank = new Map(week.flatMap(day => day.exercises.map(item => [item.key.slice('master-v10-'.length), item] as const)));
+  function prescribe(day: PlanDay, name: string, minutes: number, note: string, rows: [string, number][]) {
+    day.name = name;
+    day.minutes = minutes;
+    day.note = note + ' Stop painful work. Leave two clean reps on main lifts and avoid grinding.';
+    day.exercises = rows.map(([key, sets]) => {
+      const exercise = { ...bank.get(key)!, sets };
+      if (key === 'pullup') Object.assign(exercise, { targetRir: 2, targetRpe: 8 });
+      if (['tibialis', 'dead-bug'].includes(key)) exercise.targetRpe = 6;
+      if (key === 'hack') exercise.cue = 'Keep three points of foot contact. Lower under control, drive up smoothly.';
+      if (key === 'cmj') exercise.cue = 'Jump only when fresh. Land quietly and hold the landing. Stop at any loss of height or control. Measure only if possible.';
+      return exercise;
+    });
+  }
+  prescribe(upper, 'Upper A — Strength + shoulder control', 60, 'Priority session. Check shoulder recovery after matches.', [
+    ['pullup', 3], ['incline-a', 3], ['row', 3], ['shoulder-press', 2], ['lateral', 2], ['cuff', 2], ['curl', 2], ['pushdown', 2],
+  ]);
+  const court = practice.extraSession!;
+  court.note = 'Clear court only. Rehearse approach rhythm and arm swing. Skip extra jumping when practice already covers it. Leave space to brake.';
+  court.exercises.push({ ...bank.get('reaction')!, sets: 2, target: '3 reactions', perSide: true,
+    cue: 'Court only. React to a partner, shuffle one step and stop quietly over a stable foot. Alternate sides. Skip without space.' });
+  prescribe(lower, 'Lower A — Vertical jump + strength', 65, 'Priority session. Skip jumps after heavy practice. Rest fully between efforts.', [
+    ['wall-drive', 2], ['cmj', 3], ['hack', 3], ['bulgarian', 2], ['leg-curl', 2], ['hip-thrust', 2], ['soleus', 2], ['calf', 2], ['dead-bug', 2],
+  ]);
+  prescribe(secondUpper, 'Upper B — Physique + trunk control', 60, 'Keep shoulders fresh for Friday. Use the short session in busy weeks.', [
+    ['incline-b', 2], ['pulldown', 3], ['row', 2], ['pallof', 2], ['lateral', 3], ['rear', 2], ['plus', 2], ['hammer', 2], ['pushdown', 2],
+  ]);
+  prescribe(secondLower, 'Lower B — Supplemental strength', 45, 'Only if recovered and match-free. Use short-lever holds with support.', [
+    ['leg-press', 3], ['step-up', 2], ['hip-thrust', 2], ['leg-curl', 2], ['tibialis', 2], ['calf-hold', 2], ['split-hold', 2], ['copenhagen', 2],
+  ]);
+  if (matchWeek) week[6] = createV10VolleyballMasterPlan(true)[6];
+  return week;
+}
+
 export function v10Readiness(day: PlanDay, status?: MasterReadiness): PlanDay {
   if (day.kind !== 'strength' || !status || status === 'green') return day;
   if (status === 'red' || day.programSessionId === 'v10-lower-b') {
@@ -172,7 +210,7 @@ export function v10Readiness(day: PlanDay, status?: MasterReadiness): PlanDay {
 function phaseDose(day: PlanDay, week: number | null): PlanDay {
   if (!week || day.kind !== 'strength') return day;
   const [, title, advice] = v10Phase(week);
-  const guidance = week === 5 ? day.note.replace('Leave 1–2 clean reps in reserve. ', '') : day.note;
+  const guidance = week === 5 ? day.note.replace('Leave 1–2 clean reps in reserve. ', '').replace('Leave two clean reps on main lifts and avoid grinding.', 'Avoid grinding.') : day.note;
   const note = ('Week ' + week + ' · ' + title + '. ' + advice + ' ' + guidance).slice(0, 500);
   if (week !== 5 && week !== 8) return { ...day, note };
   const exercises = day.exercises.filter(item => !item.optionalWork || (week === 8 && item.measurement)).map(item => ({
@@ -194,7 +232,7 @@ export function resolveV10Base(base: PlanDay[], settings: MasterProgramSettings,
     game.startTime = match.startTime;
     plan[6] = game;
   }
-  return offerPerformanceWork(plan);
+  return settings.adaptiveV11 ? plan : offerPerformanceWork(plan);
 }
 
 export function resolveV10Plan(base: PlanDay[], settings: MasterProgramSettings, date: string, week: number | null,
@@ -206,7 +244,7 @@ export function resolveV10Plan(base: PlanDay[], settings: MasterProgramSettings,
     const postMatch = index === 0 && getCalendarMatch(settings, dayKey(-1)).scheduled && !readiness;
     const resolve = (workout: PlanDay) => {
       const current = original ? workout : v10Readiness(phaseDose(workout, week), postMatch ? 'yellow' : readiness);
-      if (postMatch && !original) current.note = 'Sunday match scheduled. Check recovery before resuming throws and heavy work.';
+      if (postMatch && !original) current.note = 'Sunday match scheduled. Check recovery before heavy work.';
       return applyV9Clearance(current, settings.clearance);
     };
     return { ...resolve(day), ...(day.extraSession ? { extraSession: resolve(day.extraSession) } : {}) };

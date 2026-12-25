@@ -1,4 +1,4 @@
-import { createV10VolleyballMasterPlan, resolveV10Plan, v10Readiness, v10Phase } from './volleyball-v10-plan.ts';
+import { createV10VolleyballMasterPlan, createV11VolleyballMasterPlan, resolveV10Plan, v10Readiness, v10Phase } from './volleyball-v10-plan.ts';
 export { createV10VolleyballMasterPlan } from './volleyball-v10-plan.ts';
 import { z } from 'zod';
 import { findLibraryExercise } from './exercise-library.ts';
@@ -14,6 +14,7 @@ const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
 export const MasterProgramSettingsSchema = z.object({
   version: z.literal(1),
   revision: z.enum(['8.1', '13.1', '9', '10']).optional(),
+  adaptiveV11: z.literal(true).optional(),
   v10EffectiveDate: dateSchema.optional(),
   v9EffectiveDate: dateSchema.optional(),
   calendarMatches: z.array(CalendarMatchSchema).max(2000)
@@ -497,7 +498,8 @@ export function getMasterOptionalExercises(day: number, settings?: MasterProgram
 
 /** Reset keeps the user's current prescription generation until an explicit upgrade. */
 export function createRecommendedMasterPlan(settings?: MasterProgramSettings, matchWeek = false): PlanDay[] {
-  return settings?.revision === '10' ? createV10VolleyballMasterPlan(matchWeek)
+  return settings?.adaptiveV11 ? createV11VolleyballMasterPlan(matchWeek)
+    : settings?.revision === '10' ? createV10VolleyballMasterPlan(matchWeek)
     : settings?.revision === '9' ? createV9VolleyballMasterPlan(matchWeek)
     : settings?.revision === '8.1' ? createV81VolleyballMasterPlan(matchWeek)
     : settings && !settings.revision ? createLegacyVolleyballMasterPlan(matchWeek) : createVolleyballMasterPlan(matchWeek);

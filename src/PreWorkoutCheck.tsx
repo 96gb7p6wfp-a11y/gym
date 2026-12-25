@@ -2,7 +2,8 @@ import { StepTrack } from './components/design';
 import { useRef, useState } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './components/ui';
-import type { PreWorkoutChoice, PreWorkoutDecision } from './pre-workout';
+import type { ReadinessFlag } from './adaptive-coach';
+import { readinessOptions, type PreWorkoutChoice, type PreWorkoutDecision } from './pre-workout';
 import type { V10Option, V10Selection } from './v10-recovery';
 import './pre-workout.css';
 
@@ -17,16 +18,19 @@ export interface PreWorkoutRecommendation {
   detail?: string;
   changes?: { name: string; before: string; after: string }[];
 }
-export function PreWorkoutCheck({ date, name, recoveryAdvice, disabled = false, guidanceLimited = false,
+export function PreWorkoutCheck({ strength, adaptiveDefault = false, date, name, recoveryAdvice, disabled = false, guidanceLimited = false,
   onOpenChange, onReviewGuidance, originalReference, recommendation, onContinue }: {
-  recoveryAdvice?: { detail: string; sunday: boolean; caution: boolean; skipExtras?: boolean };
+  strength?: boolean; adaptiveDefault?: boolean;
+  recoveryAdvice?: { pain?: boolean; detail: string; sunday: boolean; caution: boolean; skipExtras?: boolean };
   date: string; name: string; disabled?: boolean; guidanceLimited?: boolean;
   onOpenChange: (open: boolean) => void;
   onReviewGuidance?: () => void;
   originalReference?: Pick<PreWorkoutRecommendation, 'name' | 'exercises' | 'sets'> & { differsFromScheduled: boolean };
-  recommendation: (decision: Exclude<PreWorkoutDecision, 'rest'>, fit: boolean, selection: V10Selection) => PreWorkoutRecommendation;
+  recommendation: (decision: Exclude<PreWorkoutDecision, 'rest'>, fit: boolean, selection: V10Selection, flags: ReadinessFlag[], adaptive: boolean) => PreWorkoutRecommendation;
   onContinue: (choice: PreWorkoutChoice) => Promise<boolean>;
 }) {
+  const [adaptive, setAdaptive] = useState(adaptiveDefault);
+  const [flags, setFlags] = useState<ReadinessFlag[]>([]);
   const [fit, setFit] = useState<boolean | null>(null);
   const [decision, setDecision] = useState<PreWorkoutDecision | null>(null);
   const [warmedUp, setWarmedUp] = useState<boolean | null>(null);
@@ -35,18 +39,33 @@ export function PreWorkoutCheck({ date, name, recoveryAdvice, disabled = false, 
   const [error, setError] = useState('');
   const pending = useRef(false);
   const locked = disabled || busy;
-  const resting = decision === 'rest';
-  const plan = decision && decision !== 'rest' ? recommendation(decision, fit === true, selection) : null;
+  const pain = flags.includes('pain') || !!recoveryAdvice?.pain;
+  const resting = pain || decision === 'rest';
+  const logCaution = adaptive && recoveryAdvice?.skipExtras;
+  function chooseFit(yes: boolean, next = flags) {
+    const tired = !yes || adaptive && (next.some(flag => flag !== 'short') || !!recoveryAdvice?.skipExtras);
+    setFit(yes);
+    setDecision(!tired ? 'scheduled' : !adaptive ? null : recoveryAdvice?.sunday ? 'recovery' : 'lighter');
+    setSelection({}); setError('');
+  }
+  function toggleFlag(key: ReadinessFlag) {
+    const next = flags.includes(key) ? flags.filter(item => item !== key) : [...flags, key];
+    setFlags(next);
+    if (!next.length || next.every(flag => flag === 'short')) { setFit(null); setDecision(null); }
+    else chooseFit(false, next);
+  }
+  const plan = !pain && decision && decision !== 'rest' ? recommendation(decision, fit === true, selection, flags, adaptive) : null;
   const court = plan?.sessionId === 'v10-approach-technique';
   const lowerA = plan?.sessionId === 'v10-lower-a';
   const recovery = plan?.kind === 'recovery';
   const action = resting ? 'Confirm rest day' : warmedUp === false ? recovery ? 'Recovery preparation' : 'Quick warm-up'
     : recovery ? 'Start recovery' : decision === 'lighter' ? 'Start lighter workout' : 'Start workout';
   async function continueTraining() {
+    if (pain) { onOpenChange(false); return; }
     if (locked || pending.current || fit === null || decision === null || (!resting && warmedUp === null)) return;
     pending.current = true; setBusy(true); setError('');
     try {
-      if (!(await onContinue({ fit, decision, warmedUp: warmedUp === true, selection }))) {
+      if (!(await onContinue({ fit, decision, warmedUp: warmedUp === true, selection, flags, adaptive }))) {
         setError('Could not start safely. Your saved workouts stay unchanged. Please try again.');
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not start. Please try again.'); }
@@ -56,27 +75,36 @@ export function PreWorkoutCheck({ date, name, recoveryAdvice, disabled = false, 
     <DialogContent className="app-dialog pre-workout-sheet">
       <DialogHeader className=""><StepTrack steps={resting ? 1 : 2} current={Number(fit !== null && decision !== null) + Number(!resting && warmedUp !== null)} /><DialogTitle className="">Ready to Train?</DialogTitle><DialogDescription className="">{name}</DialogDescription></DialogHeader>
       <p className="pre-workout__date">{new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}</p>
-      {recoveryAdvice && <p className="pre-workout__note" role={recoveryAdvice.caution ? 'status' : undefined}>{recoveryAdvice.detail}</p>}
-      <fieldset className="pre-workout__question"><legend>{recoveryAdvice?.sunday ? 'Recovered and ready for Lower B?' : 'Feeling fit to train?'}</legend>
+      {recoveryAdvice && (adaptive || recoveryAdvice.pain || recoveryAdvice.sunday || recoveryAdvice.caution) && <p className="pre-workout__note" role={recoveryAdvice.caution ? 'status' : undefined}>{recoveryAdvice.detail}</p>}
+      {strength && !adaptiveDefault && <label className="coach-enable"><input type="checkbox" checked={adaptive} disabled={locked}
+        onChange={event => { setAdaptive(event.target.checked); setFlags([]); setFit(null); setDecision(null); }} />Adaptive coaching for this workout</label>}
+      {strength && adaptive && <fieldset className="pre-workout__question coach-readiness"><legend>Anything affecting training?</legend>
+        <div role="group" aria-label="Readiness factors">{readinessOptions.map(([key, text]) =>
+          <button type="button" key={key} aria-pressed={flags.includes(key)} disabled={locked} onClick={() => toggleFlag(key)}>{text}</button>)}</div>
+      </fieldset>}
+      {pain && <p className="pre-workout__note" role="alert">Stop the provoking activity. Seek professional guidance for new, persistent or worsening symptoms. Review any pain reported in today’s check-in before training. A clinician can assess symptoms and advise on treatment.</p>}
+      {!pain && !(adaptive && flags.some(flag => flag !== 'short')) && <fieldset className="pre-workout__question"><legend>{recoveryAdvice?.sunday ? 'Recovered and ready for Lower B?' : 'Feeling fit to train?'}</legend>
         <div role="group" aria-label="Feeling fit to train?">
-          <button type="button" disabled={locked} aria-label="Yes — fit to train" aria-pressed={fit === true} onClick={() => { setFit(true); setDecision('scheduled'); setError(''); }}><span>Yes</span>{fit === true && <Check size={17} aria-hidden="true" />}</button>
-          <button type="button" disabled={locked} aria-pressed={fit === false} onClick={() => { setFit(false); setDecision(null); setSelection({}); setError(''); }}><span>Not quite</span>{fit === false && <Check size={17} aria-hidden="true" />}</button>
+          <button type="button" disabled={locked} aria-label="Yes — fit to train" aria-pressed={fit === true} onClick={() => chooseFit(true)}><span>Yes</span>{fit === true && <Check size={17} aria-hidden="true" />}</button>
+          <button type="button" disabled={locked} aria-pressed={fit === false} onClick={() => chooseFit(false)}><span>Not quite</span>{fit === false && <Check size={17} aria-hidden="true" />}</button>
         </div>
-      </fieldset>
-      {fit === true && originalReference?.differsFromScheduled && <div className="pre-workout__adjustment" role="group" aria-label="Workout dose">
+      </fieldset>}
+      {fit === true && !logCaution && originalReference?.differsFromScheduled && <div className="pre-workout__adjustment" role="group" aria-label="Workout dose">
         <button type="button" disabled={locked} aria-pressed={decision === 'scheduled'} onClick={() => setDecision('scheduled')}>Keep previewed workout</button>
         <button type="button" disabled={locked} aria-pressed={decision === 'original'} onClick={() => setDecision('original')}>Use original workout</button>
       </div>}
-      {fit === false && <section className="pre-workout__adjustment" aria-label="Choose today's training">
-        <p>Nothing changes until you choose. If movement hurts, you feel unwell or landings are unstable, choose recovery or rest.</p>
+      {!pain && (fit === false || fit && logCaution) && <section className="pre-workout__adjustment" aria-label="Choose today's training">
+        <p>{adaptive ? 'Adjusted for recovery. Review today’s dose below.' : 'Nothing changes until you choose. If movement hurts, you feel unwell or landings are unstable, choose recovery or rest.'}</p>
         <div role="group" aria-label="Training adjustment">
-          {!recoveryAdvice?.sunday && <><button type="button" disabled={locked} aria-pressed={decision === 'original'} onClick={() => setDecision('original')}>Continue original workout{decision === 'original' && <Check size={17} aria-hidden="true" />}</button>
+          {fit && logCaution && <button type="button" disabled={locked} aria-pressed={decision === 'scheduled'}
+            onClick={() => setDecision('scheduled')}>Recovered · use scheduled workout</button>}
+          {!recoveryAdvice?.sunday && <>{!fit && <button type="button" disabled={locked} aria-pressed={decision === 'original'} onClick={() => setDecision('original')}>Continue original workout{decision === 'original' && <Check size={17} aria-hidden="true" />}</button>}
           <button type="button" disabled={locked} aria-pressed={decision === 'lighter'} onClick={() => setDecision('lighter')}>Use suggested lighter workout{decision === 'lighter' && <Check size={17} aria-hidden="true" />}</button></>}
           <button type="button" disabled={locked} aria-pressed={decision === 'recovery'} onClick={() => setDecision('recovery')}>Switch to recovery session{decision === 'recovery' && <Check size={17} aria-hidden="true" />}</button>
           <button type="button" disabled={locked} aria-pressed={resting} onClick={() => setDecision('rest')}>Rest today{resting && <Check size={17} aria-hidden="true" />}</button>
         </div>
       </section>}
-      {fit && recoveryAdvice?.skipExtras && (court || lowerA || recoveryAdvice.sunday) &&
+      {fit && decision === 'scheduled' && recoveryAdvice?.skipExtras && (court || lowerA || recoveryAdvice.sunday) &&
         <p className="pre-workout__note" role="status">Recent effort or soreness was logged. Optional power and hold work is off today. Choose lighter training or rest if needed.</p>}
       {!!plan?.options?.length && <section className="pre-workout__adjustment pre-workout__extras" aria-label="Optional work">
         <strong>{court ? 'Court drills' : lowerA ? 'Reactive jumps' : 'Supported holds'} · optional</strong>
@@ -100,8 +128,9 @@ export function PreWorkoutCheck({ date, name, recoveryAdvice, disabled = false, 
         </div>
       </fieldset>}
       {resting && <p className="pre-workout__rest" role="status">No session will be logged. Your original workout and history stay unchanged; no catch-up work is added.</p>}
-      {plan && (fit === false || guidanceLimited || originalReference?.differsFromScheduled) && <div className="pre-workout__recommendation" role="status" aria-label="Starting prescription">
+      {plan && (adaptive || fit === false || guidanceLimited || originalReference?.differsFromScheduled) && <div className="pre-workout__recommendation" role="status" aria-label="Starting prescription">
         <strong>{plan.name}</strong><span>{recovery ? 'Comfortable movement · full rest is also valid' : `${plan.exercises} exercises · ${plan.sets} working sets`}</span>
+        {adaptive && !plan.options?.length && (lowerA || court) && <span>{plan.contacts} planned jump contacts</span>}
         {plan.detail && <p>{plan.detail}</p>}
         {!!plan.changes?.length && <details className="pre-workout__changes"><summary>Review {plan.changes.length} {plan.changes.length === 1 ? 'change' : 'changes'}</summary>
           <ul>{plan.changes.map((change, index) => <li key={`${change.name}-${index}`}><strong>{change.name}</strong><span>Original: {change.before}</span><span>For this session: {change.after}</span></li>)}</ul>
@@ -116,7 +145,7 @@ export function PreWorkoutCheck({ date, name, recoveryAdvice, disabled = false, 
       </div>}
       {!resting && <p className="pre-workout__note">{warmedUp ? 'Use specific lighter ramp-up sets before heavy or explosive work, even when already warm.' : 'Preparation is matched to this workout, including gradual loading or jump preparation when needed.'}</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
-      <button type="button" className="btn full pre-workout__start" disabled={locked || fit === null || decision === null || (!resting && warmedUp === null)} onClick={() => void continueTraining()}>{busy ? resting ? 'Closing…' : 'Preparing…' : action}</button>
+      <button type="button" className="btn full pre-workout__start" disabled={locked || (!pain && (fit === null || decision === null || (!resting && warmedUp === null)))} onClick={() => void continueTraining()}>{pain ? 'Close without training' : busy ? resting ? 'Closing…' : 'Preparing…' : action}</button>
     </DialogContent>
   </Dialog>;
 }
