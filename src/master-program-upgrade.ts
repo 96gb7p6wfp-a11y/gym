@@ -1,11 +1,11 @@
 import type { z } from 'zod';
 import { ProfileSchema } from './domain.js';
-import { createRecommendedMasterPlan, createVolleyballMasterPlan } from './volleyball-master-plan.ts';
+import { createRecommendedMasterPlan, createVolleyballMasterPlan, createV10VolleyballMasterPlan, masterWeekStart } from './volleyball-master-plan.ts';
 import { effectiveTrainingGuidance } from './training-guidance.ts';
 import type { PlanDay, PlanExercise } from './workout-customization';
 import { findLibraryExercise } from './exercise-library.ts';
 import { createV9VolleyballMasterPlan } from './volleyball-v9-plan.ts';
-import { getCoachRecords } from './coach-schedule.ts';
+import { getCoachRecords, migrateLegacyMatchSchedule } from './coach-schedule.ts';
 import {
   applyV9UpcomingDraftDecisions, assertV9Date, reviewV9UpcomingWorkouts, v9SettingsForProfile,
   type V9DraftReviewOptions, type V9UpcomingWorkoutReview,
@@ -99,7 +99,7 @@ function migratedWeeks(current: Profile, options: MasterProgramUpgradeOptions = 
 /** Read-only review; no profile, storage or session is written. */
 export function reviewMasterProgramUpgrade(profile: Profile): MasterProgramUpgradeReview {
   const current = ProfileSchema.parse(structuredClone(profile));
-  if (!current.masterProgram || current.masterProgram.revision === '13.1' || current.masterProgram.revision === '9') return { preserved: [], needsReview: [] };
+  if (!current.masterProgram || current.masterProgram.revision === '13.1' || ['9', '10'].includes(current.masterProgram.revision ?? '')) return { preserved: [], needsReview: [] };
   return migratedWeeks(current).review;
 }
 
@@ -115,6 +115,7 @@ function personalDrafts(drafts: Profile['sessionDrafts']): Draft[] {
 export function upgradeMasterProgram(profile: Profile, now = Date.now(), options: MasterProgramUpgradeOptions = {}): Profile {
   const current = ProfileSchema.parse(structuredClone(profile));
   if (!current.masterProgram) throw new Error('Activate the master program before upgrading it.');
+  if (current.masterProgram.revision === '10') throw new Error('Restore the previous program before selecting a different revision.');
   if (current.masterProgram.revision === '9') throw new Error('V9 is already active. Restore an archived program explicitly instead of applying the older V13.1 upgrade.');
   if (current.masterProgram.revision === '13.1') return current;
   if (options.weeklyCustomizationPolicy !== undefined && !['preserve', 'recommendations'].includes(options.weeklyCustomizationPolicy)) {
@@ -155,7 +156,10 @@ export function restorePreviousMasterProgram(profile: Profile): Profile {
   const backup = current.masterProgramBackup;
   if (!backup) throw new Error('There is no previous program to restore.');
   const drafts = new Map<string, Draft>();
-  for (const draft of [...personalDrafts(backup.sessionDrafts), ...personalDrafts(current.sessionDrafts)]) {
+  const restoringV10 = current.masterProgram?.revision === '10';
+  const restoredDrafts = restoringV10 ? backup.sessionDrafts ?? [] : personalDrafts(backup.sessionDrafts);
+  for (const draft of [...restoredDrafts, ...personalDrafts(current.sessionDrafts)]) {
+    if (restoringV10 && draft.plan.programRevision === '10' && drafts.has(`${draft.date}:${draft.slot}`)) continue;
     drafts.set(`${draft.date}:${draft.slot}`, draft);
   }
   const { masterProgramBackup: _backup, masterProgramArchive: _archive, plan: _plan, masterProgram: _program,
@@ -281,15 +285,7 @@ export function upgradeToV9(profile: Profile, today: string, now = Date.now(), o
   if (review.needsReview.length && options.weeklyCustomizationPolicy !== 'recommendations') {
     throw new Error('Your saved weekly plan has custom prescriptions. Review the changes and explicitly choose the complete V9 recommendations, or keep your current plan. Nothing was changed.');
   }
-  const archive = [...(current.masterProgramArchive ?? []), ...(current.masterProgramBackup ? [current.masterProgramBackup] : [])];
-  if (archive.length > 20) throw new Error('Export a backup before adding another saved program version.');
-  const backup: NonNullable<Profile['masterProgramBackup']> = {
-    savedAt: now, plan: structuredClone(current.plan),
-    ...(current.masterProgram ? { masterProgram: structuredClone(current.masterProgram) } : {}),
-    ...(current.masterMatchWeekend ? { masterMatchWeekend: structuredClone(current.masterMatchWeekend) } : {}),
-    ...(current.preMasterPlan ? { preMasterPlan: structuredClone(current.preMasterPlan) } : {}),
-    ...(current.sessionDrafts ? { sessionDrafts: structuredClone(current.sessionDrafts) } : {}),
-  };
+  const { archive, backup } = archiveProgram(current, now);
   const guidance = effectiveTrainingGuidance(current);
   return ProfileSchema.parse({ ...current,
     plan: review.schedule,
@@ -300,5 +296,56 @@ export function upgradeToV9(profile: Profile, today: string, now = Date.now(), o
     masterProgramBackup: backup,
     ...(archive.length ? { masterProgramArchive: archive } : {}),
     ...(current.sessionDrafts ? { sessionDrafts: reviewedDrafts } : {}),
+  });
+}
+
+function archiveProgram(current: Profile, now: number) {
+  const archive = [...(current.masterProgramArchive ?? []), ...(current.masterProgramBackup ? [current.masterProgramBackup] : [])];
+  if (archive.length > 20) throw new Error('Export a backup before adding another saved program version.');
+  const backup: NonNullable<Profile['masterProgramBackup']> = {
+    savedAt: now, plan: structuredClone(current.plan),
+    ...(current.masterProgram ? { masterProgram: structuredClone(current.masterProgram) } : {}),
+    ...(current.masterMatchWeekend ? { masterMatchWeekend: structuredClone(current.masterMatchWeekend) } : {}),
+    ...(current.preMasterPlan ? { preMasterPlan: structuredClone(current.preMasterPlan) } : {}),
+    ...(current.sessionDrafts ? { sessionDrafts: structuredClone(current.sessionDrafts) } : {}),
+  };
+  return { archive, backup };
+}
+
+/** Copy only unambiguous machine settings, never a different movement's default load or dose. */
+export function previewV10(profile: Profile) {
+  const plan = createV10VolleyballMasterPlan();
+  const prior = profile.plan.flatMap(day => day.exercises);
+  plan.forEach((day, index) => {
+    for (const exercise of day.exercises) {
+      const matches = prior.filter(old => old.name === exercise.name && v9SameMovement(old, exercise));
+      const local = matches.filter(old => profile.plan[index].exercises.includes(old));
+      const source = local.length === 1 ? local[0] : matches.length === 1 ? matches[0] : undefined;
+      if (source?.equipmentLabel) exercise.equipmentLabel = source.equipmentLabel;
+      if (source?.loadIncrementKg) exercise.loadIncrementKg = source.loadIncrementKg;
+    }
+  });
+  return plan;
+}
+
+export function upgradeToV10(profile: Profile, today: string, now = Date.now()): Profile {
+  assertV9Date(today);
+  const current = ProfileSchema.parse(structuredClone(profile));
+  if (current.masterProgram?.revision === '10') return current;
+  const { archive, backup } = archiveProgram(current, now);
+  const guidance = effectiveTrainingGuidance(current);
+  const records = getCoachRecords(current);
+  const calendarMatches = records?.calendarMatches ?? (current.masterProgram
+    ? migrateLegacyMatchSchedule(current.masterProgram).calendarMatches : []);
+  return ProfileSchema.parse({ ...current, plan: previewV10(current),
+    masterMatchWeekend: createV10VolleyballMasterPlan(true).slice(5),
+    masterProgram: { version: 1, revision: '10', startDate: masterWeekStart(today), v10EffectiveDate: today,
+      matchWeeks: [], ...records, calendarMatches, ...(guidance ? { clearance: guidance } : {}) },
+    ...(guidance ? { trainingGuidance: guidance } : {}),
+    ...(!current.masterProgram ? { preMasterPlan: current.plan } : {}),
+    masterProgramBackup: backup, ...(archive.length ? { masterProgramArchive: archive } : {}),
+    // Future edits remain in the complete restorable snapshot. They must not
+    // silently schedule older lifting or sprint sessions over the new week.
+    sessionDrafts: current.sessionDrafts?.filter(draft => draft.date < today),
   });
 }

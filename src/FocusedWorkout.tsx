@@ -14,7 +14,8 @@ import { useExerciseProgression } from './useExerciseProgression';
 import { ProgressionCue } from './ProgressionCue';
 import type { ReportSession } from './weekly-report';
 import { completedSetCue, setQualityCue } from './set-encouragement';
-import { previousSetReuse } from './workout-reuse';
+import { reuseFromMatch } from './workout-reuse';
+import type { PreviousPerformance } from './history-cache';
 import { CompletionIntentGate, type CompletionIntent, type SetCompletionTarget } from './set-completion';
 import { formatPreviousSet } from './previous-performance';
 import { QuickWorkoutLog } from './QuickWorkoutLog';
@@ -26,6 +27,7 @@ import { exerciseLoadIncrement, adjustedWorkoutLoad } from './workout-input-step
 import { LoadStepControl } from './LoadStepControl';
 
 export interface FocusedSetLog {
+  originalSetIndex?: number;
   id: string;
   kg: number | null;
   reps: number | null;
@@ -60,6 +62,7 @@ export interface FocusedExercise {
   benefit?: string;
   superset?: SupersetLink;
   preparationOnly?: boolean;
+  defaultKg?: number | null;
   equipmentLabel?: string;
   loadIncrementKg?: number;
 }
@@ -69,7 +72,7 @@ export interface FocusedWorkoutProps {
   editing?: boolean;
   exercises: FocusedExercise[];
   now: number;
-  previous: (exercise: FocusedExercise) => { exercise: { logs: FocusedSetLog[]; measurement?: FocusedExercise['measurement'] } } | null;
+  previous: (exercise: FocusedExercise, index: number) => PreviousPerformance | null;
   onSet: (exerciseKey: string, setId: string, patch: Partial<FocusedSetLog>) => void;
   onDone: (exerciseKey: string, setId: string, done: boolean, intent?: CompletionIntent) => boolean;
   onUndoLast?: () => boolean;
@@ -166,15 +169,14 @@ export function FocusedWorkout({ sessionId, editing = false, exercises, now, pre
     const nextInPair = pair && nextMovement && nextMovement.key !== current.key
       && findTrainingPair(exercises, nextMovement.key)?.startIndex === pair.startIndex
       ? nextMovement.name : undefined;
-    const previousMovement = previous(current)?.exercise;
-    const previousLogs = previousMovement?.logs ?? [];
     const completedIndex = current.logs.findIndex(entry => entry.id === completed.id);
+    const prior = previous(current, completed.originalSetIndex ?? completedIndex);
     setSetFeedback({
       id: `${current.key}-${completed.id}`,
       receipt: `${current.name} · Set ${completedIndex + 1} recorded${formatPreviousSet(current, completed) ? ` · ${formatPreviousSet(current, completed)}` : ''}`,
       text: completedSetCue({
-        exercise: { ...current, category: findLibraryExercise(current)?.category }, completed, previous: previousLogs[completedIndex],
-        previousMeasurement: previousMovement?.measurement,
+        exercise: { ...current, category: findLibraryExercise(current)?.category }, completed, previous: prior?.log,
+        previousMeasurement: prior?.exercise.measurement,
         setNumber: completedIndex + 1, totalSets: current.logs.length,
         allDone: exercises.every(entry => entry.logs.every(entry => entry.done)),
         movementDone: current.logs.every(entry => entry.done), nextInPair,
@@ -227,9 +229,10 @@ export function FocusedWorkout({ sessionId, editing = false, exercises, now, pre
   const target = { sessionId, exerciseKey: exercise.key, setId: log.id };
   const completionReady = completionGate.isArmed(target);
   const setIndex = exercise.logs.findIndex((entry) => entry.id === log.id);
-  const previousLogs = previous(exercise)?.exercise.logs ?? [];
-  const previousMetric = formatPreviousSet(exercise, previousLogs[setIndex]);
-  const reuse = !editing && !log.done ? previousSetReuse(exercise, setIndex, sessions, date, sessionId) : null;
+  const prior = previous(exercise, log.originalSetIndex ?? setIndex);
+  const previousMetric = formatPreviousSet(exercise, prior?.log);
+  const reuse = !editing && !log.done ? reuseFromMatch(exercise, prior,
+    invalidWeightInputs.current.has(log.id) ? { reps: log.inputSources?.reps } : log.inputSources) : null;
   const lastSet = !editing && !log.done ? lastSetSuggestion(exercise, log.id) : null;
   const canCopyLast = lastSet && (lastSet.patch.kg !== log.kg || lastSet.patch.reps !== log.reps);
   const hasLastSetSuggestion = !log.done && Object.values(log.inputSources ?? {}).includes('last-set');
@@ -442,6 +445,8 @@ export function FocusedWorkout({ sessionId, editing = false, exercises, now, pre
           </div>
         </div>
         <div className="focused-exercise-title"><h2 className="focused-exercise__name">{exercise.name}</h2></div>
+        {exercise.key.startsWith('master-v10-') && exercise.cue && ['Speed', 'Power', 'Technique', 'Jump'].includes(exercise.group) &&
+          <p className="small-note">{exercise.cue}</p>}
         {exercise.section && <p className="small-note" aria-label="Workout section">{exercise.section}</p>}
         {athleteMode && pair && pairedSet && <div className="focused-pair" role="group" aria-label={`${pair.kind === 'superset' ? 'Superset' : 'Complex pair'} ${pair.label}`}>
           <div className="focused-pair__heading">
@@ -468,16 +473,17 @@ export function FocusedWorkout({ sessionId, editing = false, exercises, now, pre
               <div className="focused-exercise__set-heading">
                 <div className="focused-exercise__set-position"><strong>Set {setIndex + 1} <span>of {exercise.logs.length}</span></strong>
                   <span className="focused-exercise__target">{exercise.target}{exercise.perSide ? ' / side' : ''}{athleteMode && exercise.targetRir != null ? ` · RIR ${exercise.targetRir}` : athleteMode && exercise.targetRpe ? ` · RPE ${exercise.targetRpe}` : ''}</span>
+                  {!log.done && log.inputSources?.kg === 'default' && log.kg === exercise.defaultKg && <small>Planned load</small>}
                 </div>
                 {(previousMetric || reuse || canCopyLast) && <div className="focused-set-reference">
-                  {previousMetric && <span className="focused-exercise__previous">Previous <b>{previousMetric}</b></span>}
+                  {previousMetric && <span className="focused-exercise__previous">Previous · {prior?.session.date}<b>{previousMetric}</b></span>}
                   {reuse && <button type="button" className="focused-reuse" aria-label={`Reuse previous ${exercise.name} set ${setIndex + 1} ${inputKind === 'distance' ? 'distance' : 'weights and reps'}`}
                     title={`Previous workout · ${reuse.date}`}
                     onClick={() => {
                       invalidWeightInputs.current.delete(log.id);
                       setReuseRevision(value => value + 1);
                       editSet(reuse.patch);
-                    }}><RotateCcw size={15} aria-hidden="true" /><span>{exercise.measurement ? 'Use previous reps' : 'Use previous'}</span></button>}
+                    }}><RotateCcw size={15} aria-hidden="true" /><span>{!('kg' in reuse.patch) ? 'Use previous reps' : reuse.patch.reps == null ? 'Use previous weight' : 'Use previous'}</span></button>}
                   {canCopyLast && lastSet && <button type="button" className="focused-reuse"
                     aria-label={`Copy last completed ${exercise.name} set ${lastSet.sourceSetNumber} to set ${setIndex + 1}`}
                     title={`Current workout · ${lastSet.patch.kg == null ? 'Bodyweight' : `${lastSet.patch.kg} kg`} × ${lastSet.patch.reps}`}
@@ -566,7 +572,7 @@ export function FocusedWorkout({ sessionId, editing = false, exercises, now, pre
                 data-feedback={setFeedback ? 'complete' : 'ready'}>
                 <span key={setFeedback?.id ?? `${exercise.key}-focus`}><strong>{setFeedback ? <Check className="focused-set-receipt" size={16} aria-hidden="true" /> : 'Coach'}</strong>{' · '}{setFeedback?.text ?? qualityCue}</span>
               </p>}
-              {reuse && <p className="small-note">Previous workout · {reuse.date}. Reuse copies a draft for this set; it does not record today's work.</p>}
+              {reuse && <p className="small-note">Previous workout · {reuse.date}. Only compatible values are copied. Complete this set when done.</p>}
             </details>
             {inputKind !== 'distance' && (!log.done || !athleteMode) && <details className="focused-effort"><summary>{athleteMode ? 'Effort' : 'Effort & advanced'} <span>{log.rir == null ? 'Optional' : `${log.rir} reps in reserve`}</span></summary>
               {athleteMode && !log.done && exercise.mode !== 'timed' && <div className="focused-rir" role="group" aria-label="Quick reps in reserve">

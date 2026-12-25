@@ -1,36 +1,83 @@
-import { areComparableExercises } from './performance-insights.ts';
+import { PreviousPerformanceIndex, type HistoryTarget, type PreviousPerformance } from './history-cache.ts';
+import { normalizeEquipmentLabel } from './exercise-identity.ts';
+import { plannedRepetitions } from './workout-input-steps.ts';
+import type { SetInputSources } from './set-autofill.ts';
 import type { ReportSession } from './weekly-report.ts';
 
-type Exercise = ReportSession['exercises'][number];
-type ExerciseReference = Pick<Exercise, 'key' | 'name' | 'mode'> & Partial<Pick<Exercise, 'measurement' | 'quantityUnit' | 'perSide'>> & { exerciseId?: string; preparationOnly?: boolean; defaultKg?: number | null };
+type ExerciseReference = HistoryTarget & { group?: string; target?: string; logs?: readonly { inputSources?: SetInputSources; originalSetIndex?: number }[] };
+type PreviousLog = PreviousPerformance['log'];
+// After removing unfinished work, the last remaining row may be set 3 at position 1.
+export function nextSetIndex(logs: readonly { originalSetIndex?: number }[]) {
+  const prior = logs.at(-1)?.originalSetIndex;
+  return prior == null ? logs.length : Math.max(logs.length, prior + 1);
+}
+
 export interface PreviousSetReuse {
   date: string;
-  patch: { kg?: number | null; reps: number };
+  patch: { kg?: number | null; reps?: number };
+}
+
+function suitableReps(exercise: ExerciseReference, log?: PreviousLog) {
+  if (log?.reps == null || exercise.mode === 'timed') return null;
+  if (exercise.prescribedDistanceM != null) return exercise.prescribedDistanceM;
+  if (!exercise.target) return log.reps;
+  const low = plannedRepetitions(exercise.target);
+  if (low == null) return exercise.quantityUnit === 'm' && Number(exercise.target.match(/\d+/)?.[0]) === log.reps ? log.reps : null;
+  const high = Number(exercise.target.match(/\d+\s*[–—-]\s*(\d+)/)?.[1] ?? low);
+  return log.reps >= low && log.reps <= high ? log.reps : null;
+}
+
+/** A load remains useful even when the new prescription rules out the old reps. */
+export function initialSetDraft(exercise: ExerciseReference, previous?: PreviousLog) {
+  const unloaded = exercise.mode === 'bodyweight' && exercise.defaultKg === 0;
+  const historicalReps = suitableReps(exercise, previous);
+  const target = !exercise.measurement && !exercise.quantityUnit && exercise.mode !== 'timed'
+    ? plannedRepetitions(exercise.target ?? '') : null;
+  const kg = exercise.preparationOnly ? (exercise.defaultKg ?? 0) : unloaded ? 0
+    : previous ? previous.kg : (exercise.defaultKg ?? null);
+  const reps = exercise.prescribedDistanceM ?? historicalReps ?? target;
+  const inputSources: SetInputSources = {};
+  if (kg != null) inputSources.kg = exercise.preparationOnly || unloaded ? 'planned' : previous ? 'history' : 'default';
+  if (reps != null) inputSources.reps = exercise.prescribedDistanceM != null || exercise.preparationOnly
+    ? 'planned' : historicalReps != null ? 'history' : 'default';
+  return { kg, reps, seconds: exercise.mode === 'timed' && exercise.group !== 'Sport' ? previous?.seconds ?? null : null,
+    ...(Object.keys(inputSources).length ? { inputSources } : {}) };
 }
 
 /** Reuse is a draft for one set, never evidence that today's work was performed. */
+export function reuseFromMatch(exercise: ExerciseReference, match: PreviousPerformance | null, sources?: SetInputSources): PreviousSetReuse | null {
+  if (!match || exercise.mode === 'timed') return null;
+  const reps = suitableReps(exercise, match.log);
+  const patch: PreviousSetReuse['patch'] = {};
+  if (!exercise.measurement && sources?.kg !== 'manual') patch.kg = exercise.mode === 'bodyweight' && exercise.defaultKg === 0 ? 0 : match.log.kg;
+  if (reps != null && sources?.reps !== 'manual') patch.reps = reps;
+  return Object.keys(patch).length ? { date: match.session.date, patch } : null;
+}
+
 export function previousSetReuse(exercise: ExerciseReference, setIndex: number, sessions: readonly ReportSession[], date: string, sessionId: string): PreviousSetReuse | null {
-  if (exercise.preparationOnly || exercise.mode === 'timed' || !Number.isInteger(setIndex) || setIndex < 0) return null;
-  const history = sessions.filter(session => session.id !== sessionId && session.status === 'completed'
-    && session.deletedAt == null && session.date <= date)
-    .sort((a, b) => b.date.localeCompare(a.date) || b.startedAt - a.startedAt);
-  for (const session of history) {
-    const candidates = session.exercises.filter(item => !item.preparationOnly && areComparableExercises(item, exercise)
-      && item.quantityUnit === exercise.quantityUnit && Boolean(item.perSide) === Boolean(exercise.perSide));
-    if (!candidates.length) continue;
-    const previous = candidates.find(item => item.key === exercise.key) ?? (candidates.length === 1 ? candidates[0] : undefined);
-    if (!previous) return null;
-    // Keep original ordinals: an unfinished set 1 cannot become a completed set 2.
-    const log = previous.logs[setIndex];
-    if (!log?.done || log.reps == null || !Number.isInteger(log.reps) || log.reps <= 0 || log.reps > 1000) return null;
-    if (exercise.measurement) return { date: session.date, patch: { reps: log.reps } };
-    if (log.kg !== null && (!Number.isFinite(log.kg) || log.kg < 0 || log.kg > 2000)) return null;
-    if (exercise.mode === 'weight' && log.kg === null) return null;
-    if (exercise.mode === 'bodyweight' && exercise.defaultKg === 0) {
-      if ((log.kg ?? 0) > 0) return null;
-      return { date: session.date, patch: { kg: 0, reps: log.reps } };
+  const log = exercise.logs?.[setIndex];
+  const match = new PreviousPerformanceIndex(sessions).find(exercise, date, sessionId, log?.originalSetIndex ?? setIndex);
+  return reuseFromMatch(exercise, match, log?.inputSources);
+}
+
+/** Relabel only this workout. Replace generated suggestions for the old machine
+ * without touching completed sets, legacy values or deliberate blanks. */
+export function changeDraftEquipment(exercise: ReportSession['exercises'][number], label: string | undefined,
+  previous: (target: HistoryTarget, index: number) => PreviousPerformance | null) {
+  const next = { ...exercise, equipmentLabel: label };
+  if (normalizeEquipmentLabel(label) === normalizeEquipmentLabel(exercise.equipmentLabel)) return next;
+  next.logs = exercise.logs.map((log, index) => {
+    if (log.done) return log;
+    const draft = initialSetDraft(next, previous(next, log.originalSetIndex ?? index)?.log);
+    const updated = { ...log, inputSources: { ...log.inputSources } };
+    for (const field of ['kg', 'reps'] as const) {
+      const source = log.inputSources?.[field];
+      if (source === 'manual' || source === 'planned' || (source == null && log[field] != null)) continue;
+      updated[field] = draft[field];
+      if (draft.inputSources?.[field]) updated.inputSources[field] = draft.inputSources[field];
+      else delete updated.inputSources[field];
     }
-    return { date: session.date, patch: { kg: log.kg, reps: log.reps } };
-  }
-  return null;
+    return updated;
+  });
+  return next;
 }

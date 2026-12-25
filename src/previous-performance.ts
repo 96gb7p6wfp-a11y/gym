@@ -1,10 +1,7 @@
-import { areComparableExercises, type PerformanceExerciseReference } from './performance-insights.ts';
+import { PreviousPerformanceIndex, type HistoryTarget } from './history-cache.ts';
 import type { ReportSession } from './weekly-report.ts';
 
-export interface PreviousPerformanceExercise extends PerformanceExerciseReference {
-  preparationOnly?: boolean;
-  prescribedDistanceM?: number;
-}
+export type PreviousPerformanceExercise = HistoryTarget;
 
 export interface PreviousSetMetric {
   done: boolean;
@@ -45,20 +42,11 @@ export function formatPreviousSet(exercise: Pick<PreviousPerformanceExercise, 'm
 }
 
 /** The same set ordinal from the latest comparable completed session, without altering history. */
-export function previousPerformance(exercise: PreviousPerformanceExercise, sessions: readonly ReportSession[], date: string, excludedSessionId = '', setIndex = 0): PreviousPerformance | undefined {
-  if (exercise.preparationOnly || !Number.isInteger(setIndex) || setIndex < 0) return undefined;
-  const history = sessions.filter(session => session.id !== excludedSessionId && session.status === 'completed'
-    && session.deletedAt == null && session.date <= date)
-    .sort((a, b) => b.date.localeCompare(a.date) || b.startedAt - a.startedAt);
-  for (const session of history) {
-    const candidates = session.exercises.filter(item => !item.preparationOnly && areComparableExercises(item, exercise));
-    if (!candidates.length) continue;
-    const previous = candidates.find(item => item.key === exercise.key) ?? (candidates.length === 1 ? candidates[0] : undefined);
-    if (!previous) return undefined;
-    // Filtering completed logs first would silently move set 2 into set 1's slot.
-    const log = previous.logs[setIndex];
-    const label = formatPreviousSet(previous, log);
-    return label && log ? { label, date: session.date, sessionId: session.id, exerciseKey: previous.key, setId: log.id } : undefined;
-  }
-  return undefined;
+export function previousPerformance(exercise: PreviousPerformanceExercise, sessions: readonly ReportSession[] | PreviousPerformanceIndex, date: string, excludedSessionId = '', setIndex = 0): PreviousPerformance | undefined {
+  const index = sessions instanceof PreviousPerformanceIndex ? sessions : new PreviousPerformanceIndex(sessions);
+  const match = index.find(exercise, date, excludedSessionId, setIndex);
+  if (!match) return undefined;
+  const { session, exercise: previous, log } = match;
+  const label = formatPreviousSet(previous, log);
+  return label ? { label, date: session.date, sessionId: session.id, exerciseKey: previous.key, setId: log.id } : undefined;
 }

@@ -37,10 +37,10 @@ export function putSessionDraft(drafts: readonly SessionDraft[] | undefined, dra
 /** After starting, keep today's prescription but require fresh preparation next time. */
 export function resetDraftPreparation(draft: SessionDraft): SessionDraft {
   return { ...draft, warmupOverride: false,
-    plan: { ...draft.plan, warmup: draft.plan.warmup?.map(step => ({ ...step, done: false })) } };
+    plan: { ...draft.plan, warmup: draft.plan.warmup?.map(({ skipped: _skipped, ...step }) => ({ ...step, done: false })) } };
 }
 
 /** Report what was recorded; preparation is recommended and never a start gate. */
 export function getPreparationStatus(items: readonly StretchStep[], override = false): 'prepared' | 'elsewhere' | 'not-recorded' {
-  return override ? 'elsewhere' : items.length > 0 && items.every(step => step.done) ? 'prepared' : 'not-recorded';
+  return override ? 'elsewhere' : items.length > 0 && items.every(step => step.done && !step.skipped) ? 'prepared' : 'not-recorded';
 }

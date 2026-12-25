@@ -10,12 +10,13 @@ export interface WorkoutCompletionProps {
   sessions: readonly ReportSession[];
   onDone?: () => void;
   onStretch?: () => void;
+  cooldownPreview?: string;
   volleyballSchedule?: { days: readonly number[] };
 }
 const number = (value: number) => value.toLocaleString('en-GB', { maximumFractionDigits: 1 });
 
 /** Read-only feedback on the saved workout. Finishing never changes past records. */
-export function WorkoutCompletion({ session, sessions, onDone, onStretch, volleyballSchedule }: WorkoutCompletionProps) {
+export function WorkoutCompletion({ session, sessions, onDone, onStretch, cooldownPreview, volleyballSchedule }: WorkoutCompletionProps) {
   const achievements = getWorkoutAchievements(session, sessions);
   const duration = Math.max(0, sessionDuration(session));
   const sets = completedSets(session);
@@ -60,6 +61,9 @@ export function WorkoutCompletion({ session, sessions, onDone, onStretch, volley
       </ul>}
     </details>}
     {onDone && <button type="button" className="btn workout-completion__done" onClick={onDone}>Done</button>}
+    {cooldownPreview && <div className="workout-completion__highlight" aria-label="Cooldown preview">
+      <h3>Optional cooldown · 5–10 min</h3><p>{cooldownPreview}</p>
+    </div>}
     {onStretch && <button type="button" className="workout-completion__stretch" onClick={onStretch}>Optional cooldown</button>}
   </section>;
 }

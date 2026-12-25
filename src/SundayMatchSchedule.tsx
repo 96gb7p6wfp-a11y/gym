@@ -24,10 +24,11 @@ function normalizeMatch(match: SundayMatch): SundayMatch {
 }
 
 /** Edits one actual Sunday, never an eight-week index or completed activity. */
-export function SundayMatchSchedule({ date, match, disabled = false, readOnlyReason, onSave }: {
+export function SundayMatchSchedule({ lowerOnSunday, date, match, disabled = false, readOnlyReason, onSave }: {
   date: string;
   match?: SundayMatch;
   disabled?: boolean;
+  lowerOnSunday?: boolean;
   readOnlyReason?: string;
   onSave: (match: SundayMatch) => Promise<boolean>;
 }) {
@@ -63,13 +64,15 @@ export function SundayMatchSchedule({ date, match, disabled = false, readOnlyRea
     finally { pending.current = false; setBusy(false); }
   }
   return <section className="sunday-match" aria-label="Sunday match schedule" data-date={date}>
-    <div className="sunday-match__heading"><div><p>{title}</p><h3>{draft.scheduled ? 'Volleyball Match' : 'Match or recovery'}</h3></div>
+    <div className="sunday-match__heading"><div><p>{title}</p><h3>{draft.scheduled ? 'Volleyball Match' : lowerOnSunday ? 'Match or Lower B' : 'Match or recovery'}</h3></div>
       <button type="button" className="sunday-match__switch" role="switch" aria-label="Match scheduled" aria-checked={draft.scheduled}
         disabled={locked} onClick={() => void save({ ...draft, scheduled: !draft.scheduled })}>
         <span>{draft.scheduled ? 'On' : 'Off'}</span><span className="sunday-match__track" aria-hidden="true"><span>{draft.scheduled && <Check size={12} strokeWidth={3} />}</span></span>
       </button>
     </div>
-    <p className="sunday-match__effect">{draft.scheduled ? 'Saturday becomes a short primer or rest. No heavy Lower B is added.' : 'Saturday keeps full Lower B as its reference. Sunday remains recovery.'}</p>
+    <p className="sunday-match__effect">{lowerOnSunday
+      ? draft.scheduled ? 'The match replaces Lower B. Saturday stays easy.' : 'Sunday Lower B only if recovered. Saturday stays easy.'
+      : draft.scheduled ? 'Saturday becomes a short primer or rest. No heavy Lower B is added.' : 'Saturday keeps full Lower B as its reference. Sunday remains recovery.'}</p>
     {draft.scheduled && <details className="sunday-match__details"><summary>Match details (optional)<ChevronRight size={16} aria-hidden="true" /></summary>
       <p className="small-note">Leave unknown details blank. Time uses Europe/Berlin.</p>
       <label className="field-label">Match start time<input type="time" aria-label="Match start time" disabled={locked} value={draft.startTime ?? ''} onChange={event => setDraft({ ...draft, startTime: event.target.value })} /></label>

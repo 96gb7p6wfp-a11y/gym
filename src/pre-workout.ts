@@ -1,3 +1,4 @@
+import { v10Cooldown } from './v10-mobility.ts';
 import type { MasterProgramSettings, MasterReadiness } from './volleyball-master-plan.ts';
 import { CoachDateSchema } from './coach-schedule.ts';
 import type { PlanDay } from './workout-customization';
@@ -29,7 +30,7 @@ export function withPreWorkoutReadiness<Profile extends { masterProgram?: Master
   if (feeling === null) return profile;
   const settings = profile.masterProgram;
   if (!settings || date < settings.startDate) return profile;
-  if (settings.revision === '9') {
+  if (settings.revision === '9' || settings.revision === '10') {
     if (settings.dailyReadiness?.find(row => row.date === date)?.feeling === feeling) return profile;
     return { ...profile, masterProgram: { ...settings,
       dailyReadiness: [...(settings.dailyReadiness ?? []).filter(row => row.date !== date), { date, feeling }],
@@ -49,7 +50,7 @@ export function withPreWorkoutReadiness<Profile extends { masterProgram?: Master
 export function preWorkoutRecovery(plan: PlanDay): PlanDay {
   if (plan.kind === 'recovery') return plan;
   return { ...plan, name: 'Recovery — Comfortable Movement', kind: 'recovery', goal: 'recovery',
-    minutes: 15, durationRange: '10–20 min · optional', exercises: [], warmup: [], cooldown: [],
+    minutes: 15, durationRange: '10–20 min · optional', exercises: [], warmup: [], cooldown: plan.programRevision === '10' ? v10Cooldown('recovery') : [],
     note: 'You chose recovery before starting. Comfortable movement or full rest is valid. Stop painful or unstable activity; seek assessment for concerning, persistent or worsening symptoms. No catch-up training is required.',
   };
 }

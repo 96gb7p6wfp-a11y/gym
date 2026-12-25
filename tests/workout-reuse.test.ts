@@ -6,7 +6,7 @@ import type { ReportSession } from '../src/weekly-report.ts';
 
 function workout(date = '2026-10-01'): ReportSession {
   const movement = DEFAULT_PROFILE.plan.flatMap(day => day.exercises).find(exercise => exercise.name === 'Machine Chest Press')!;
-  const plan = { ...DEFAULT_PROFILE.plan[0], exercises: [{ ...movement, key: 'copy', exerciseId: 'chest-press', sets: 2 }] };
+  const plan = { ...DEFAULT_PROFILE.plan[0], exercises: [{ ...movement, key: 'copy', exerciseId: 'chest-press', sets: 2, target: '6–8 reps' }] };
   const session = SessionSchema.parse(createSession(plan, 0, date, DEFAULT_PROFILE, []));
   const finished = SessionSchema.parse(stopSessionTimers(session, 'completed'));
   finished.exercises[0].logs = finished.exercises[0].logs.map((log, index) => ({ ...log, kg: index ? 0 : 12.5, reps: index ? 6 : 8, rir: 1, done: true }));
@@ -39,14 +39,14 @@ test('reuse excludes active, deleted, future, renamed and different measurement/
   }
 });
 
-test('set ordinals never shift and missing data in latest session never falls back to an older load', () => {
+test('each missing ordinal falls back independently across older completed sessions', () => {
   const previous = workout('2026-09-01'), latest = workout();
   latest.exercises[0].logs[0].done = false;
-  assert.equal(previousSetReuse(latest.exercises[0], 0, [latest, previous], '2026-10-02', 'today'), null);
+  assert.deepEqual(previousSetReuse(latest.exercises[0], 0, [latest, previous], '2026-10-02', 'today'), { date: previous.date, patch: { kg: 12.5, reps: 8 } });
   assert.deepEqual(previousSetReuse(latest.exercises[0], 1, [latest, previous], '2026-10-02', 'today')?.patch, { kg: 0, reps: 6 });
   assert.equal(previousSetReuse(latest.exercises[0], 2, [latest, previous], '2026-10-02', 'today'), null);
   latest.exercises[0].logs[1].kg = null;
-  assert.equal(previousSetReuse(latest.exercises[0], 1, [latest, previous], '2026-10-02', 'today'), null);
+  assert.deepEqual(previousSetReuse(latest.exercises[0], 1, [latest, previous], '2026-10-02', 'today'), { date: previous.date, patch: { kg: 0, reps: 6 } });
 });
 
 test('bodyweight reuse preserves no added load, measurements reuse reps only and timed sets are excluded', () => {

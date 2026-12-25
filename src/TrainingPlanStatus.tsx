@@ -5,7 +5,7 @@ import './training-plan-status.css';
 export function TrainingPlanStatus({ profile, today, selectedDate = today, session, showAppVersion = false }: {
   profile: Parameters<typeof getTrainingPlanStatus>[0]; today: string; selectedDate?: string;
   showAppVersion?: boolean;
-  session?: { programRevision?: '8.1' | '13.1' | '9' } | null;
+  session?: { programRevision?: '8.1' | '13.1' | '9' | '10' } | null;
 }) {
   const status = useMemo(() => getTrainingPlanStatus(profile, today, selectedDate), [profile, today, selectedDate]);
   const weekly = profile.masterProgram?.revision === '9';

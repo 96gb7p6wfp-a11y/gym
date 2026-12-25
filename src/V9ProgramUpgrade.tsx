@@ -9,18 +9,19 @@ const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 type Profile = Parameters<typeof reviewV9ProgramUpgrade>[0];
 type DraftChoice = 'review-later' | 'replace' | 'keep';
 
-function V9Day({ day, label, expanded = false }: { day: PlanDay; label: string; expanded?: boolean }) {
+export function ProgramDayPreview({ day, label, expanded = false }: { day: PlanDay; label: string; expanded?: boolean }) {
   const working = day.exercises.filter(exercise => !exercise.optionalWork);
   const sets = working.reduce((sum, exercise) => sum + exercise.sets, 0);
   return <details className="v9-upgrade__day" open={expanded || undefined}>
     <summary><span><small>{label}</small><strong>{day.name}</strong><small>{day.durationRange ?? `${day.minutes} min`}{working.length ? ` · ${working.length} exercises · ${sets} sets` : ''}</small></span></summary>
+    {day.programRevision === '10' && <p>{day.note}</p>}
     {day.subtitle && <p>{day.subtitle}</p>}
     {working.length > 0 ? <ol>{working.map((exercise, index) => <li key={exercise.key}>
       {exercise.section && exercise.section !== working[index - 1]?.section && <h4>{exercise.section}</h4>}
       <strong>{exercise.name}</strong><span>{exercise.sets} × {exercise.target}{exercise.perSide ? ' / side' : ''}{exercise.restRange ? ` · ${exercise.restRange} rest` : exercise.rest ? ` · ${exercise.rest} sec rest` : ''}{exercise.targetRir != null ? ` · RIR ${exercise.targetRir}` : ''}</span>
       {exercise.equipmentLabel && <small>{exercise.equipmentLabel}</small>}
     </li>)}</ol> : <p>Rest, easy movement or actual sport exposure. No completed training is created.</p>}
-    {day.extraSession && <section className="v9-upgrade__extra"><h4>Optional · {day.extraSession.name}</h4><ul>{day.extraSession.exercises.map(exercise => <li key={exercise.key}><strong>{exercise.name}</strong><span>{exercise.sets} × {exercise.target}</span></li>)}</ul></section>}
+    {day.extraSession && <section className="v9-upgrade__extra"><h4>Optional · {day.extraSession.name}</h4><ul>{day.extraSession.exercises.map(exercise => <li key={exercise.key}><strong>{exercise.name}</strong><span>{exercise.sets} × {exercise.target}{exercise.optionalWork && ' · optional'}</span></li>)}</ul></section>}
   </details>;
 }
 
@@ -86,8 +87,8 @@ export function V9ProgramUpgrade({ open, onOpenChange, profile, today, activeDat
         <button type="button" className="btn full" disabled={locked || !review} onClick={() => setStage('schedule')}>Review Weekly Schedule</button>
       </> : review && <>
         <p className="small-note">{alreadyV9 ? 'Your saved V9 week stays unchanged. This review applies only your upcoming date-edit choices.' : 'Proposed V9 base · full prescriptions before readiness and guidance.'} {profile.masterProgram ? `Your cycle starts ${profile.masterProgram.startDate}. Its start and confirmed match settings are retained; this action does not restart the block.` : `Your new V9 block starts ${masterWeekStart(today)}. No Sunday match is assumed.`}</p>
-        <section aria-label="V9 weekly schedule"><h3>{alreadyV9 ? 'Your saved V9 week · no Sunday match' : 'Four gym sessions · no Sunday match'}</h3>{review.schedule.map((day, index) => <V9Day key={index} day={day} label={weekdays[index]} expanded={index === 5} />)}</section>
-        <section aria-label="V9 match-week weekend"><h3>Confirmed Sunday match</h3>{review.matchWeekend.map((day, index) => <V9Day key={index} day={day} label={weekdays[index + 5]} />)}<p className="small-note">A confirmed match selects the separate Saturday primer. Unknown match time stays unset. No additional Sunday gym session is added.</p></section>
+        <section aria-label="V9 weekly schedule"><h3>{alreadyV9 ? 'Your saved V9 week · no Sunday match' : 'Four gym sessions · no Sunday match'}</h3>{review.schedule.map((day, index) => <ProgramDayPreview key={index} day={day} label={weekdays[index]} expanded={index === 5} />)}</section>
+        <section aria-label="V9 match-week weekend"><h3>Confirmed Sunday match</h3>{review.matchWeekend.map((day, index) => <ProgramDayPreview key={index} day={day} label={weekdays[index + 5]} />)}<p className="small-note">A confirmed match selects the separate Saturday primer. Unknown match time stays unset. No additional Sunday gym session is added.</p></section>
         {review.preserved.length > 0 && <details className="v9-upgrade__changes"><summary>Compatible settings kept · {review.preserved.length}</summary><ul>{review.preserved.map((item, index) => <li key={index}><strong>{weekdays[item.day]} · {item.dayName}</strong><p>{item.message}</p></li>)}</ul></details>}
         {needsAcknowledgement && <section className="v9-upgrade__review" aria-label="V9 customization review"><h3>Review your intentional changes</h3><ul>{review.needsReview.map((item, index) => <li key={index}><strong>{weekdays[item.day]} · {item.dayName}</strong><p>{item.message}</p></li>)}</ul>
           <label className="v9-upgrade__ack"><input type="checkbox" checked={acknowledged} disabled={locked} aria-label="Use V9 recommendations for unmapped weekly edits" onChange={event => setAcknowledged(event.target.checked)} /><span>Use the V9 recommendations for weekly edits that cannot safely carry over. Archive my previous plan for restoration.</span></label>

@@ -7,13 +7,18 @@ export type SessionPurpose = {
   fatigue: string;
 };
 
-type PurposePlan = { name?: string; kind?: string; goal?: string; programRevision?: '8.1' | '13.1' | '9'; programSessionId?: string; subtitle?: string; exercises?: { name?: string; group?: string }[] };
+type PurposePlan = { name?: string; kind?: string; goal?: string; programRevision?: '8.1' | '13.1' | '9' | '10'; programSessionId?: string; subtitle?: string; exercises?: { name?: string; group?: string }[] };
 type IntentExercise = { name?: string; group?: string; category?: string; goal?: string; mode?: string };
 
 export function getSessionPurpose(plan: PurposePlan, _dayIndex?: number): SessionPurpose {
   const name = plan.name ?? 'Workout';
   const normalized = name.toLowerCase();
   const goal = plan.goal;
+  if (plan.programRevision === '10' && plan.kind === 'strength') {
+    const [title, subtitle] = name.split(' — ');
+    return { title, subtitle: subtitle ?? 'Court technique', focus: subtitle ?? 'Approach timing and coordination',
+      intensity: goal === 'mobility' ? 'Optional' : 'Quality first', fatigue: 'Stop if pain develops or control declines.' };
+  }
   if (plan.programRevision === '9') {
     const purpose: Record<string, [string, string]> = {
       'v9-upper-a': ['Spike power + upper-body strength', 'Fast throws · demanding, controlled strength'],

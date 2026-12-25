@@ -67,16 +67,21 @@ export function missingSetValuesFromLast(exercise: CarryForwardExercise, targetI
   const suggestion = lastSetSuggestion(exercise, targetId);
   if (!suggestion) return null;
   const target = exercise.logs.find(log => log.id === targetId)!;
+  // Accepting an unchanged suggestion for one ordinal must not silently erase
+  // a different historical load on the next. Today's deliberate changes win.
+  const source = exercise.logs[suggestion.sourceSetNumber - 1];
+  const canReplace = (field: keyof SetInputSources) => target.inputSources?.[field] !== 'history'
+    || source.inputSources?.[field] === 'manual' || source.inputSources?.[field] === 'last-set';
   const patch: { kg?: number | null; reps?: number; inputSources: SetInputSources } = { inputSources: { ...target.inputSources } };
-  if ((target.kg == null && target.inputSources?.kg === undefined && suggestion.patch.kg != null)
+  if (canReplace('kg') && ((target.kg == null && target.inputSources?.kg === undefined && suggestion.patch.kg != null)
     || ((['history', 'default'].includes(target.inputSources?.kg ?? '') || target.inputSources?.kg === 'planned' && target.plannedDefaults?.kg === true) && target.kg !== suggestion.patch.kg)
-    || (target.inputSources?.kg === 'last-set' && target.kg !== suggestion.patch.kg)) {
+    || (target.inputSources?.kg === 'last-set' && target.kg !== suggestion.patch.kg))) {
     patch.kg = suggestion.patch.kg;
     patch.inputSources.kg = 'last-set';
   }
-  if ((target.reps == null && target.inputSources?.reps === undefined)
+  if (canReplace('reps') && ((target.reps == null && target.inputSources?.reps === undefined)
     || ((['history', 'default'].includes(target.inputSources?.reps ?? '') || target.inputSources?.reps === 'planned' && target.plannedDefaults?.reps === true) && target.reps !== suggestion.patch.reps)
-    || (target.inputSources?.reps === 'last-set' && target.reps !== suggestion.patch.reps)) {
+    || (target.inputSources?.reps === 'last-set' && target.reps !== suggestion.patch.reps))) {
     patch.reps = suggestion.patch.reps;
     patch.inputSources.reps = 'last-set';
   }

@@ -77,3 +77,46 @@ test('Add one set keeps the completed load and reps, saves immediately, and surv
   expect((await read(page)).profile).toEqual(profile);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('mixed-date fallback shows each original set source in Focus, Quick Log and All sets', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.clock.install({ time: new Date(DATE + 'T10:00:00Z') });
+  await page.goto('/');
+  const profile = ProfileSchema.parse({ ...structuredClone(DEFAULT_PROFILE), trainingGuidance: { impact: 'cleared', heavyLifting: 'cleared' } });
+  const exercise = { key: 'qa-hack', exerciseId: 'hack-squat', name: 'Hack Squat', group: 'Strength',
+    sets: 2, target: '4–6 reps', mode: 'weight' as const, rest: 120, perSide: false };
+  profile.plan[0] = { ...profile.plan[0], exercises: [exercise] };
+  const sessions = ['2026-10-12', '2026-11-09'].map((date, index) => {
+    const session = SessionSchema.parse(stopSessionTimers(createSession(profile.plan[0], 0, date, profile, []), 'completed'));
+    session.exercises[0].logs.forEach((log, set) => Object.assign(log, {
+      kg: index ? 65 : 60.25, reps: index ? 5 : 8, done: !index || set === 1,
+    }));
+    return { session, version: 1 };
+  });
+  await page.evaluate(({ profile, sessions, reminders }) => localStorage.setItem('setline.gym.v1', JSON.stringify({
+    schemaVersion: 1, profile, profileVersion: 1, sessions, nutrition: [], activities: [], reminders,
+  })), { profile, sessions, reminders: defaultReminderState() });
+  await page.reload();
+  await page.getByRole('tab', { name: 'Train', exact: true }).click();
+  await page.getByRole('button', { name: 'Start workout', exact: true }).click();
+  await startAlreadyWarmed(page);
+  const weight = page.getByRole('textbox', { name: 'Hack Squat set 1 weight in kilograms', exact: true });
+  await expect(weight).toHaveValue('60.25');
+  await expect(page.getByRole('spinbutton', { name: 'Hack Squat set 1 reps', exact: true })).toHaveValue('4');
+  await expect(page.locator('.focused-exercise__previous')).toContainText('2026-10-12');
+  await page.getByRole('button', { name: 'Quick Log', exact: true }).click();
+  for (const [index, { session }] of sessions.entries()) {
+    await expect(page.getByRole('group', { name: 'Quick log Hack Squat set ' + (index + 1), exact: true })).toContainText(session.date);
+  }
+  await expect(page.getByRole('textbox', { name: 'Hack Squat set 2 weight in kilograms', exact: true })).toHaveValue('65');
+  await page.getByRole('button', { name: 'Focus', exact: true }).click();
+  await page.getByRole('button', { name: 'All sets', exact: true }).click();
+  await expect(page.locator('.last-set').first()).toContainText('2026-10-12');
+  await expect(page.locator('.last-set').last()).toContainText('2026-11-09');
+  await weight.fill('');
+  await page.reload();
+  await page.getByRole('tab', { name: 'Train', exact: true }).click();
+  await expect(weight).toHaveValue('');
+  const snapshot = await read(page);
+  expect(snapshot.sessions.filter((row: typeof sessions[number]) => row.session.status === 'completed')).toEqual(sessions);
+});

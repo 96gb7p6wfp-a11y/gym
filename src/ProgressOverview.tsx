@@ -18,6 +18,7 @@ interface ProgressOverviewProps {
   performance?: PerformanceData;
   today?: string;
   athleteMode?: boolean;
+  volleyballBlock?: boolean;
   onViewJourney?: () => void;
   onViewStrength?: () => void;
   onViewPerformance?: () => void;
@@ -36,9 +37,11 @@ const signed = (value: number) => `${value > 0 ? '+' : ''}${number(value)}`;
 const shortDate = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const capitalized = (value: string) => `${value[0].toUpperCase()}${value.slice(1)}`;
 
-export function ProgressOverview({ sessions, activities, plan, bodyWeight, nutritionRecords, performance, today = currentReportDate(), athleteMode = true, onViewJourney, onViewStrength, onViewPerformance, onViewHistory, onViewWeek, onStartStrength, strengthActionLabel = 'Start a strength workout', initialMetric, onMetricChange, onLogWeight, onLogJump }: ProgressOverviewProps) {
+export function ProgressOverview({ volleyballBlock = false, sessions, activities, plan, bodyWeight, nutritionRecords, performance, today = currentReportDate(), athleteMode = true, onViewJourney, onViewStrength, onViewPerformance, onViewHistory, onViewWeek, onStartStrength, strengthActionLabel = 'Start a strength workout', initialMetric, onMetricChange, onLogWeight, onLogJump }: ProgressOverviewProps) {
   const summary = getPerformanceSummary({ sessions, activities, plan, bodyWeight: bodyWeight ?? undefined, nutritionRecords, performance, today });
-  const [period, setPeriod] = useState<CoachProgressPeriod>('4w');
+  const [period, setPeriod] = useState<CoachProgressPeriod>(volleyballBlock ? '8w' : '4w');
+  const periods: CoachProgressPeriod[] = volleyballBlock ? ['4w', '8w', '12w', 'all'] : ['4w', '12w', 'all'];
+  const approachTouch = summary.jumps.find(item => item.type === 'approach' && item.measurement === 'touch')?.points.at(-1);
   const [selectedLift, setSelectedLift] = useState<string | null>(null);
   const [jumpType, setJumpType] = useState<'approach' | 'standing' | null>(null);
   const [jumpSetup, setJumpSetup] = useState<string | null>(null);
@@ -117,7 +120,7 @@ export function ProgressOverview({ sessions, activities, plan, bodyWeight, nutri
     </div>
       {onViewHistory && <button className="icon-button" aria-label="View history" title="View history" type="button" onClick={onViewHistory}><History size={21} aria-hidden="true" /></button>}
     </div>
-    {(value !== null || metric === 'strength' && historicalStrengthAvailable) && <div className="progress-period-selector" role="group" aria-label="Chart period">{(['4w', '12w', 'all'] as const).map(item => <button type="button" key={item} aria-pressed={period === item} onClick={() => setPeriod(item)}>{coachPeriodLabel(item)}</button>)}</div>}
+    {(value !== null || metric === 'strength' && historicalStrengthAvailable) && <div className="progress-period-selector" role="group" aria-label="Chart period">{periods.map(item => <button type="button" key={item} aria-pressed={period === item} onClick={() => setPeriod(item)}>{coachPeriodLabel(item)}</button>)}</div>}
     {metric === 'strength' && strengthTrends.length > 0 && <label className="progress-lift-select">Exercise<select aria-label="Strength exercise" value={selectedStrength?.id} onChange={event => setSelectedLift(event.target.value)}>{strengthTrends.map(item => <option value={item.id} key={item.id}>{item.name}{item.equipmentLabel ? ` · ${item.equipmentLabel}` : ''}</option>)}</select></label>}
     {metric === 'jump' && jumpSeries.length > 0 && <div className="progress-jump-selector" role="group" aria-label="Jump test type">{(['approach', 'standing'] as const).map(item => <button type="button" aria-pressed={activeJumpType === item} key={item} onClick={() => { setJumpType(item); setJumpSetup(null); }}>{capitalized(item)} vertical</button>)}</div>}
     {metric === 'jump' && jumpSeries.filter(item => item.type === activeJumpType).length > 1 && <label className="progress-lift-select">Test setup<select aria-label="Jump test setup" value={activeJump?.key} onChange={event => setJumpSetup(event.target.value)}>{jumpSeries.filter(item => item.type === activeJumpType).map((item, index) => <option key={item.key} value={item.key}>{item.conditions || (item.source === 'workout' ? 'Workout measurements' : 'Setup not recorded')} · {shortDate(item.latest.date)} · {index + 1}</option>)}</select></label>}
@@ -182,6 +185,10 @@ export function ProgressOverview({ sessions, activities, plan, bodyWeight, nutri
 
     {athleteMode && <section className="progress-athlete-measures" aria-label="Volleyball progress">
       <h3>On the court</h3><div className="progress-verticals">{(['standing', 'approach'] as const).map(type => { const test = primaryCoachJump(jumpSeries, type); return <button type="button" key={type} onClick={() => { setJumpType(type); setJumpSetup(null); selectMetric('jump'); }} aria-label={`View ${type} vertical jump`}><span>{capitalized(type)} vertical</span><strong>{test ? number(test.latest.cm) : '—'}{test && <small>cm</small>}</strong><small>{test ? `${shortDate(test.latest.date)} · best ${number(test.best)} cm` : 'Record a measured test'}</small></button>; })}</div>
+      {volleyballBlock && <button type="button" className="progress-advantage-row" onClick={viewDetails} disabled={!viewDetails}>
+        <span><strong>Approach touch</strong><small>{approachTouch ? shortDate(approachTouch.date) + ' · highest touch that day' : 'Record a measured court touch'}</small></span>
+        <b>{approachTouch ? number(approachTouch.cm) + ' cm' : '—'}</b><ChevronRight size={16} aria-hidden="true" />
+      </button>}
       <button type="button" className="progress-advantage-row" onClick={viewDetails} disabled={!viewDetails}><span><strong>Approach Advantage</strong><small>{advantage ? `${shortDate(advantage.date)} · matched test setup` : 'Pair standing + approach heights in one test'}</small></span><b>{advantage ? `${signed(advantage.advantageCm)} cm` : '—'}</b><ChevronRight size={16} aria-hidden="true" /></button>
       {primaryCoachJump(jumpSeries, 'approach')?.latest.date && primaryCoachJump(jumpSeries, 'approach')!.latest.date < shiftReportDate(today, -14) && <p className="progress-fresh-test">Your last approach test was {shortDate(primaryCoachJump(jumpSeries, 'approach')!.latest.date)}. Record a fresh test when practical; missing tests do not establish improvement or decline.</p>}
     </section>}

@@ -5,6 +5,7 @@ import {
 } from './domain.js';
 import type { SupersetLink } from './training-flow';
 import { createStarterPlan, type TrainingPreferences } from './onboarding.ts';
+import { nextSetIndex } from './workout-reuse.ts';
 import { missingSetValuesFromLast } from './set-autofill.ts';
 import { plannedRepetitions } from './workout-input-steps.ts';
 
@@ -73,7 +74,11 @@ function unlinkPair(exercises: EditableSessionExercise[], exercise: EditableSess
   });
 }
 function recordedOnly(exercise: EditableSessionExercise, now: number): EditableSessionExercise {
-  const logs = exercise.logs.filter((log) => log.done);
+  const logs: EditableSessionExercise['logs'] = [];
+  exercise.logs.forEach((log, index) => {
+    if (!log.done) return;
+    logs.push(log.originalSetIndex != null || index === logs.length ? log : { ...log, originalSetIndex: index });
+  });
   return {
     ...exercise, sets: Math.min(20, logs.length), logs,
     elapsedMs: elapsedTime(exercise.elapsedMs, exercise.runningSince, now),
@@ -132,6 +137,8 @@ export function adjustSessionSets(session: EditableSession, key: string, count: 
   const logs = exercise.logs.slice(0, count);
   while (logs.length < count) {
     const added = newLog(exercise);
+    const ordinal = nextSetIndex(logs);
+    if (ordinal !== logs.length) added.originalSetIndex = ordinal;
     if (session.status === 'active' && exercise.mode !== 'timed' && !exercise.measurement
       && !exercise.quantityUnit && !exercise.preparationOnly) {
       const reps = plannedRepetitions(exercise.target);

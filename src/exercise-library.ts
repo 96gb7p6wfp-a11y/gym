@@ -62,7 +62,7 @@ family('Strength', 'Single-leg squat', 'Single-leg strength and stability', 'Jum
   ['split-squat', 'Split Squat', 'Quads|Glutes', 'Dumbbell', { substitutions: ['bulgarian-split-squat', 'reverse-lunge', 'step-up'] }],
   ['reverse-lunge', 'Reverse Lunge', 'Quads|Glutes', 'Dumbbell', { substitutions: ['split-squat', 'step-up', 'bulgarian-split-squat'] }],
   ['walking-lunge', 'Walking Lunge', 'Quads|Glutes', 'Dumbbell', { substitutions: ['reverse-lunge', 'split-squat'] }],
-  ['step-up', 'Step-up', 'Quads|Glutes', 'Dumbbell|Box', { aliases: ['Step-Up'], substitutions: ['reverse-lunge', 'split-squat'], cues: ['Choose a controllable step height and begin with the weaker side.', 'Drive through the top leg; match controlled repetitions on both sides.'], mistakes: ['Pushing off the lower foot.', 'Using a box height that makes the pelvis tip.'] }],
+  ['step-up', 'Step-up', 'Quads|Glutes', 'Dumbbell|Box', { aliases: ['Step-Up', 'Low Step-up'], substitutions: ['reverse-lunge', 'split-squat'], cues: ['Choose a controllable step height and begin with the weaker side.', 'Drive through the top leg; match controlled repetitions on both sides.'], mistakes: ['Pushing off the lower foot.', 'Using a box height that makes the pelvis tip.'] }],
   ['lateral-lunge', 'Lateral Lunge', 'Quads|Glutes|Adductors', 'Dumbbell', { substitutions: ['cossack-squat', 'reverse-lunge'], primaryBenefit: 'Lateral leg strength', secondaryBenefit: 'Court movement and hip control' }],
 ], { perSide: true, recommendedReps: '6–10 reps', rest: 120 });
 
@@ -231,6 +231,7 @@ family('Speed', 'Acceleration', 'First-step speed and rhythm', 'Faster court mov
   ['acceleration-sprint-5m', '5 m Acceleration', 'Glutes|Quads|Calves', 'Open space', { aliases: ['5 m Acceleration Sprint'], mode: 'bodyweight', quantityUnit: 'm', difficulty: 'Intermediate', recommendedReps: '5 m', substitutions: ['acceleration-sprint'], cues: ['Mark a clear 5-metre lane with enough unobstructed room to decelerate.', 'Push the ground away, accelerate with control and reset fully between efforts.'], mistakes: ['Sprinting between gym machines or people.', 'Comparing hand-timed efforts with a different timing method.'], precautions: ['Use a suitable hall or outdoor space, or omit this block when the gym lane is unsafe. Record only measured times.'] }],
   ['lateral-shuffle', 'Lateral Shuffle', 'Glutes|Quads|Calves', 'Open space', { recommendedReps: '5–8 sec', substitutions: ['crossover-step', 'lateral-hop'], primaryBenefit: 'Quick lateral court positioning' }],
   ['crossover-step', 'Crossover Step Drill', 'Glutes|Quads|Calves', 'Open space', { recommendedReps: '5–8 sec', substitutions: ['lateral-shuffle'], primaryBenefit: 'Covering court distance efficiently' }],
+  ['wall-drive', 'Wall Drive Drill', 'Hip flexors|Glutes|Calves', 'Wall', { mode: 'bodyweight', perSide: true, recommendedSets: 2, recommendedReps: '5 reps', rest: 120, cues: ['Place both hands on a stable wall and lean from the ankles.', 'Drive one knee up, hold your trunk steady and reset in place.'], mistakes: ['Arching the back', 'Slipping or taking travelling steps'], substitutions: ['band-hip-flexion'] }],
   ['a-skip', 'A-Skip', 'Hip flexors|Calves|Core', 'Open space', { recommendedReps: '10 sec', substitutions: ['acceleration-sprint', 'band-hip-flexion'], primaryBenefit: 'Knee-drive rhythm and foot placement' }],
   ['sled-push', 'Light Sled Push', 'Glutes|Quads|Calves', 'Sled', { mode: 'weight', recommendedReps: '5–8 sec', substitutions: ['acceleration-sprint'], primaryBenefit: 'Acceleration force with a forward lean' }],
   ['penultimate-step', 'Penultimate Step Drill', 'Quads|Glutes|Calves', 'Bodyweight', { mode: 'bodyweight', recommendedReps: '3 reps', legacyKeys: ['penultimate-step'], substitutions: ['arm-swing-jump', 'approach-jump'], primaryBenefit: 'Efficient final steps into a volleyball jump' }],
@@ -397,7 +398,7 @@ const masterAliases: Record<string, string[]> = {
   'approach-jump': ['Max Approach Jump', 'Maximal Approach Jump', 'Maximal Three-Step Approach Jump'],
   'ab-wheel': ['Ab Wheel'], 'lateral-band-walk': ['Mini-Band Lateral Walk'],
   'incline-machine-press': ['Incline Machine Chest Press', 'Low-incline Chest Press'],
-  'biceps-curl': ['Dumbbell Biceps Curl'], 'slow-approach-rhythm': ['Slow L-R-L Approach Rhythm', 'Controlled Approach Footwork'],
+  'biceps-curl': ['Dumbbell Biceps Curl'], 'slow-approach-rhythm': ['Slow L-R-L Approach Rhythm', 'Controlled Approach Footwork', 'Three-Step Approach Rhythm'],
   'short-foot': ['Short-Foot Hold'], 'pogo-jump': ['Light Pogos'],
   'spike-slam': ['Light Medicine Ball Spike Slam', 'Medicine-Ball Overhead Spike-Pattern Slam'], 'band-pull-apart': ['Light Shoulder Activation'],
   'rotational-throw': ['Medicine-Ball Rotational Wall Throw', 'Medicine Ball Rotational Wall Throw'],
