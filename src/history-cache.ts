@@ -38,7 +38,21 @@ export class CompletedHistoryProjection<T extends HistorySessionReference> {
 }
 
 type HistoricalExercise = ReportSession['exercises'][number];
+export type HistoryTarget = PerformanceExerciseReference & { preparationOnly?: boolean; defaultKg?: number | null };
+type HistoricalLog = HistoricalExercise['logs'][number];
+
+function eligibleSet(target: HistoryTarget, log: HistoricalLog | undefined): log is HistoricalLog {
+  if (!log?.done) return false;
+  if (log.kg != null && (!Number.isFinite(log.kg) || log.kg < 0 || log.kg > 2000)) return false;
+  if (target.mode === 'weight' && log.kg == null) return false;
+  if (target.mode === 'bodyweight' && target.defaultKg === 0 && (log.kg ?? 0) > 0) return false;
+  if (target.mode === 'timed') return Number.isFinite(log.seconds) && (log.seconds ?? 0) > 0;
+  if (target.measurement && !(Number.isFinite(log.measurementCm) && (log.measurementCm ?? 0) > 0)) return false;
+  return log.reps != null && Number.isInteger(log.reps) && log.reps > 0 && log.reps <= 1000;
+}
+
 export interface PreviousPerformance {
+  readonly log: HistoricalLog;
   readonly session: ReportSession;
   readonly exercise: HistoricalExercise;
 }
@@ -75,17 +89,24 @@ export class PreviousPerformanceIndex {
     }
   }
 
-  find(exercise: PerformanceExerciseReference, date: string, excludedSessionId = ''): PreviousPerformance | null {
+  find(exercise: HistoryTarget, date: string, excludedSessionId = '', setIndex?: number): PreviousPerformance | null {
+    if (exercise.preparationOnly || (setIndex != null && (!Number.isInteger(setIndex) || setIndex < 0))) return null;
     const identity = exercisePerformanceIdentity(exercise);
-    const key = JSON.stringify([identity, exercise.key, date, excludedSessionId]);
+    const key = JSON.stringify([identity, exercise.key, date, excludedSessionId, setIndex, exercise.defaultKg === 0]);
     if (this.queries.has(key)) return this.queries.get(key)!;
     let result: PreviousPerformance | null = null;
     for (const entry of this.byIdentity.get(identity) ?? []) {
       if (entry.session.id === excludedSessionId || entry.session.date > date) continue;
       const matched = entry.exercises.find(candidate => candidate.key === exercise.key)
         ?? (entry.exercises.length === 1 ? entry.exercises[0] : null);
-      if (matched) result = { session: entry.session, exercise: matched };
-      // An ambiguous latest session is not permission to reuse older values.
+      // An ambiguous instance cannot supply a safe comparison.
+      if (!matched) break;
+      // Look up the original ordinal before checking completion. An exercise
+      // swap can trim unfinished rows and leave a non-contiguous set list.
+      const log = setIndex == null ? matched.logs.find(row => eligibleSet(exercise, row))
+        : matched.logs.find((row, index) => (row.originalSetIndex ?? index) === setIndex);
+      if (!eligibleSet(exercise, log)) continue;
+      result = { session: entry.session, exercise: matched, log };
       break;
     }
     if (this.queries.size >= this.maxEntries) this.queries.delete(this.queries.keys().next().value!);

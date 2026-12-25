@@ -22,13 +22,13 @@ export function TodayView({ date, plan, session, otherSession, completed, activi
   const wideLayout = useWideLayout();
   const active = session?.status === 'active';
   const unscheduled = !active && !completed && plan.exercises.filter(exercise => !exercise.optionalWork).length === 0 && plan.kind !== 'recovery';
-  const coach = plan.programRevision === '9';
+  const coach = ['9', '10'].includes(plan.programRevision);
   const shownPlan = active ? session : completed ?? referencePlan ?? plan;
   const adjusted = coach && !active && !completed && prescription?.changes.length > 0;
   const title = workoutTitle(shownPlan);
   const sessionLabel = active ? 'Session in progress' : completed ? 'Workout recorded'
     : shownPlan.programSessionId === 'v9-match-primer' ? 'Pre-match primer'
-    : shownPlan.programRevision === '9' && /^modified/i.test(shownPlan.name) ? 'Modified session'
+    : ['9', '10'].includes(shownPlan.programRevision) && /^modified/i.test(shownPlan.name) ? 'Modified session'
     : shownPlan.kind === 'recovery' ? 'Recovery day' : /match/i.test(shownPlan.name) ? 'Match day'
       : shownPlan.kind === 'sport' ? (/volleyball/i.test(shownPlan.name) ? 'On-court session' : 'Sport session') : 'Strength session';
   const purpose = getSessionPurpose(shownPlan, (day.getDay() + 6) % 7);
@@ -71,7 +71,7 @@ export function TodayView({ date, plan, session, otherSession, completed, activi
     : completed ? `${completedMinutes} min · ${completed.kind === 'recovery' ? 'recovery recorded' : completed.kind === 'sport' ? 'training recorded' : `${setCount} completed sets`}`
       : shownPlan.kind === 'sport' ? /match/i.test(shownPlan.name) ? `Match · ${shownPlan.startTime ?? 'time not set'} · log actual duration`
         : `${volleyballSchedule.startTime}–${volleyballSchedule.endTime}${coach ? '' : ' · Berlin time'}`
-        : `${referencePrescription?.duration ?? prescription?.duration ?? shownPlan.durationRange ?? `${shownPlan.minutes} min`}${shownPlan.kind === 'recovery' ? ' · mobility & stretching' : ` · ${shownPlan.exercises.filter(exercise => !exercise.optionalWork).length} exercises`}${shownPlan.programRevision === '9' && shownPlan.kind === 'strength' ? ` · ${shownPlan.exercises.filter(exercise => !exercise.optionalWork).reduce((sum, exercise) => sum + exercise.sets, 0)} planned sets` : ''}`;
+        : `${referencePrescription?.duration ?? prescription?.duration ?? shownPlan.durationRange ?? `${shownPlan.minutes} min`}${shownPlan.kind === 'recovery' ? ' · mobility & stretching' : ` · ${shownPlan.exercises.filter(exercise => !exercise.optionalWork).length} exercises`}${['9', '10'].includes(shownPlan.programRevision) && shownPlan.kind === 'strength' ? ` · ${shownPlan.exercises.filter(exercise => !exercise.optionalWork).reduce((sum, exercise) => sum + exercise.sets, 0)} planned sets` : ''}`;
   const remainingCalories = targets?.calories == null ? null : Math.max(0, Math.round(targets.calories - totals.calories));
   const fuelDetail = remainingCalories === null ? 'Meals & daily targets'
     : `${remainingCalories.toLocaleString('en-GB')} kcal remaining · ${Math.round(totals.protein)}${targets.protein ? ` / ${Math.round(targets.protein)}` : ''} g protein`;

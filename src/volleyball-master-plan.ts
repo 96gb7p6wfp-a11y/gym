@@ -1,3 +1,5 @@
+import { createV10VolleyballMasterPlan, resolveV10Plan, v10Readiness, v10Phase } from './volleyball-v10-plan.ts';
+export { createV10VolleyballMasterPlan } from './volleyball-v10-plan.ts';
 import { z } from 'zod';
 import { findLibraryExercise } from './exercise-library.ts';
 import type { PlanDay, PlanExercise } from './workout-customization';
@@ -11,7 +13,8 @@ const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
 });
 export const MasterProgramSettingsSchema = z.object({
   version: z.literal(1),
-  revision: z.enum(['8.1', '13.1', '9']).optional(),
+  revision: z.enum(['8.1', '13.1', '9', '10']).optional(),
+  v10EffectiveDate: dateSchema.optional(),
   v9EffectiveDate: dateSchema.optional(),
   calendarMatches: z.array(CalendarMatchSchema).max(2000)
     .refine(values => new Set(values.map(value => value.date)).size === values.length).optional(),
@@ -53,6 +56,10 @@ export function masterWeekStart(date: string) {
 export function getMasterProgramWeek(startDate: string, date: string): number | null {
   const week = Math.floor((timestamp(date) - timestamp(startDate)) / (7 * DAY)) + 1;
   return week >= 1 && week <= 8 ? week : null;
+}
+export function programmePhase(week: number, revision?: MasterProgramSettings['revision']) {
+  if (revision === '10') return v10Phase(week)[1];
+  return getMasterProgramPhase(week);
 }
 export function getMasterProgramPhase(week: number) {
   return week === 4 ? 'Deload' : week === 8 ? 'Peak / retest' : week < 4 ? 'Build 1' : 'Build 2';
@@ -490,7 +497,8 @@ export function getMasterOptionalExercises(day: number, settings?: MasterProgram
 
 /** Reset keeps the user's current prescription generation until an explicit upgrade. */
 export function createRecommendedMasterPlan(settings?: MasterProgramSettings, matchWeek = false): PlanDay[] {
-  return settings?.revision === '9' ? createV9VolleyballMasterPlan(matchWeek)
+  return settings?.revision === '10' ? createV10VolleyballMasterPlan(matchWeek)
+    : settings?.revision === '9' ? createV9VolleyballMasterPlan(matchWeek)
     : settings?.revision === '8.1' ? createV81VolleyballMasterPlan(matchWeek)
     : settings && !settings.revision ? createLegacyVolleyballMasterPlan(matchWeek) : createVolleyballMasterPlan(matchWeek);
 }
@@ -554,7 +562,7 @@ function applyV131Readiness(workout: PlanDay, readiness?: MasterReadiness): Plan
 
 /** Unknown restrictions do not become approval simply because a plan is selected. */
 export function applyMasterClearance(workout: PlanDay, clearance?: MasterProgramSettings['clearance']): PlanDay {
-  if (workout.programRevision === '9') return applyV9Clearance(workout, clearance);
+  if (workout.programRevision === '9' || workout.programRevision === '10') return applyV9Clearance(workout, clearance);
   if (workout.programRevision !== '13.1' || workout.kind !== 'strength') return workout;
   return applyRecordedClearance(workout, clearance);
 }
@@ -563,7 +571,7 @@ export function applyMasterClearance(workout: PlanDay, clearance?: MasterProgram
  * Its absence never introduces new restrictions to an established legacy plan.
  */
 export function applyTrainingGuidance(workout: PlanDay, clearance?: MasterProgramSettings['clearance']): PlanDay {
-  if (workout.programRevision === '9') return applyV9Clearance(workout, clearance);
+  if (workout.programRevision === '9' || workout.programRevision === '10') return applyV9Clearance(workout, clearance);
   return clearance && workout.kind === 'strength' ? applyRecordedClearance(workout, clearance) : workout;
 }
 
@@ -597,6 +605,7 @@ function applyRecordedClearance(workout: PlanDay, clearance?: MasterProgramSetti
 
 /** Readiness only changes a future prescription; saved session snapshots are never touched. */
 export function applyMasterReadiness(workout: PlanDay, readiness?: MasterReadiness): PlanDay {
+  if (workout.programRevision === '10') return v10Readiness(workout, readiness);
   if (workout.programRevision === '9') return applyV9Readiness(workout, readiness);
   if (workout.programRevision === '13.1') return applyV131Readiness(workout, readiness);
   if (workout.programRevision !== '8.1') return applyLegacyReadiness(workout, readiness);
@@ -614,7 +623,7 @@ export function applyMasterReadiness(workout: PlanDay, readiness?: MasterReadine
 }
 
 export function isMasterReadinessRequired(settings: MasterProgramSettings | undefined, date: string, plan: PlanDay): boolean {
-  if (settings?.revision === '9' && date >= settings.startDate) {
+  if ((settings?.revision === '9' || settings?.revision === '10') && date >= settings.startDate) {
     // A brief daily check is available, not a questionnaire gate. Missing
     // readiness remains unknown; clearance is enforced independently below.
     return false;
@@ -647,6 +656,8 @@ export interface MasterProgramResolutionOptions {
 
 export function resolveMasterProgramPlan(basePlan: PlanDay[], settings: MasterProgramSettings, date: string,
   matchWeekend?: PlanDay[], options: MasterProgramResolutionOptions = {}): PlanDay[] {
+  if (settings.revision === '10') return resolveV10Plan(basePlan, settings, date,
+    getMasterProgramWeek(settings.startDate, date), matchWeekend, options.originalPrescription);
   if (settings.revision === '9' && date >= settings.startDate) {
     if (!options.originalPrescription) return resolveV9ProgramPlan(basePlan, settings, date, matchWeekend);
     return resolveV9PlanningBase(basePlan, settings, date, matchWeekend).map(day => ({
@@ -784,6 +795,8 @@ export function masterJumpContacts(plan: Pick<PlanDay, 'exercises'>, session?: {
 }
 
 export function masterScheduledEvents(settings: MasterProgramSettings | undefined, date: string) {
+  if (settings?.revision === '10') return date >= settings.startDate && new Date(date).getUTCDay() === 5
+    ? [{ name: 'School PE', detail: 'Log actual PE minutes and intensity separately from volleyball.' }] : [];
   if (!settings || (!getMasterProgramWeek(settings.startDate, date) && !(settings.revision === '9' && date >= settings.startDate))) return [];
   const day = (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7;
   return day === 3 && settings.revision !== '9' && (!settings.revision || settings.optional?.easyRun)
@@ -796,7 +809,7 @@ export function masterScheduledEvents(settings: MasterProgramSettings | undefine
 /** PE logged as an extra already contributes to fueling time in the caller. */
 export function masterPlannedMinutes(settings: MasterProgramSettings | undefined, date: string, mainMinutes: number,
   extras: readonly { name: string; durationMinutes: number; trainingExposure?: { sport?: string } }[]) {
-  if (!masterScheduledEvents(settings, date).some(event => event.name === 'School PE')) return mainMinutes;
+  if (settings?.revision === '10' || !masterScheduledEvents(settings, date).some(event => event.name === 'School PE')) return mainMinutes;
   const loggedPe = extras.filter(activity => activity.trainingExposure?.sport === 'pe' || /\b(?:school\s*)?pe\b|physical education|schulsport|hochsprung|kugelstoßen|体育课/i.test(activity.name))
     .reduce((sum, activity) => sum + activity.durationMinutes, 0);
   return mainMinutes + Math.max(0, 120 - loggedPe);

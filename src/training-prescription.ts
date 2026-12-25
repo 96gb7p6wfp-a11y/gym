@@ -97,9 +97,9 @@ export function getWorkoutPrescription({ plan, originalPlan, settings, guidance,
   const week = settings && date ? getMasterProgramWeek(settings.startDate, date) : null;
   const day = date ? (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7 : null;
   const currentContext = source !== 'snapshot';
-  const coach = settings?.revision === '9' && plan.programRevision === '9';
+  const coach = (settings?.revision === '9' || settings?.revision === '10') && plan.programRevision === settings.revision;
   const phase = coach && settings && date ? getCoachPhase(settings, date) : undefined;
-  const activeDate = !!(settings && date && (week || settings.revision === '9' && date >= settings.startDate));
+  const activeDate = !!(settings && date && (week || coach && date >= settings.startDate));
   const readiness = currentContext && activeDate && settings && date
     ? (coach ? getCoachReadinessStatus(settings, date) : settings.readiness?.find(row => row.date === date)?.status) ?? 'unrecorded' : 'unrecorded';
   const reasons: PrescriptionReason[] = [];
@@ -111,7 +111,7 @@ export function getWorkoutPrescription({ plan, originalPlan, settings, guidance,
   if (source === 'snapshot') {
     add('saved-snapshot', 'Saved workout snapshot', 'This workout keeps the prescription saved when it started. Later program, readiness or clearance changes apply to future workouts.');
     if (preparationStrength || allPreparation) add('saved-preparation', 'Saved preparation session', 'The recorded prescription contains easy preparation work. Current program settings cannot establish why an older snapshot was reduced. Review its saved instructions; a future full session requires your recorded guidance.');
-  } else if (guidance || settings?.clearance || (['13.1', '9'].includes(plan.programRevision ?? '') && settings)) {
+  } else if (guidance || settings?.clearance || (['13.1', '9', '10'].includes(plan.programRevision ?? '') && settings)) {
     const lifting = (guidance ?? settings?.clearance)?.heavyLifting ?? 'unknown';
     const impact = (guidance ?? settings?.clearance)?.impact ?? 'unknown';
     if (lifting !== 'cleared' && preparationStrength) add(`clearance-lifting-${lifting}`,
@@ -124,7 +124,7 @@ export function getWorkoutPrescription({ plan, originalPlan, settings, guidance,
   if (source === 'today-edit') add('today-edit', 'Your change for this date', 'This date-specific workout takes priority over the recurring recommendation. The weekly plan and completed history stay separate.');
   if (source === 'today-edit' && plan.programRevision === '9' && (preparationStrength || allPreparation)) add('saved-preparation', 'Preparation saved in this date edit', 'This date edit retains an earlier preparation prescription. Changing readiness or guidance does not recreate removed sets. Review the full base, then use the reviewed date-only reset if you want this date to follow the current weekly prescription. Your history stays unchanged.');
   if (currentContext && activeDate && settings) {
-    if (coach ? phase?.phase === 'deload' : week === 4) add('deload', coach ? 'Lighter phase selected' : 'Deload week', 'An explicitly selected reduced-volume phase lowers demanding sets and supplementary contacts. Your full base prescription is retained. Training time is a planning estimate, not a target.');
+    if (coach ? phase?.phase === 'deload' : week === 4) add('deload', settings.revision === '10' ? 'Week 5 recovery' : coach ? 'Lighter phase selected' : 'Deload week', settings.revision === '10' ? 'Fewer working sets and jumps this week. Keep at least three reps in reserve.' : 'An explicitly selected reduced-volume phase lowers demanding sets and supplementary contacts. Your full base prescription is retained. Training time is a planning estimate, not a target.');
     if (coach ? phase?.phase === 'evaluation' : week === 8) add('retest', coach ? 'Evaluation phase selected' : 'Peak / retest week', 'Fresh jump measurements replace normal jump volume, with reduced strength work. Do not add a second full plyometric session.');
     if (readiness === 'yellow') add('readiness-yellow', coach ? 'You selected Tired' : 'You selected Yellow', settings.revision === '9' ? 'Acceleration, aggressive agility and high-impact jumps are omitted or reduced, with selected hard strength sets reduced. The full V9 base is retained as a read-only reference; use the modified recommended session.' : settings.revision === '13.1'
       ? 'Hard jumps and ballistic work are removed and selected working sets are reduced. Keep controlled technique and avoid aggressive overload.'
@@ -133,6 +133,9 @@ export function getWorkoutPrescription({ plan, originalPlan, settings, guidance,
     const match = coach && date ? getCalendarMatch(settings, sundayForDate(date)).scheduled : !!week && settings.matchWeeks.includes(week);
     if (match && (day === 5 || day === 6)) add('match-week', day === 5 ? 'Sunday match preparation' : 'Sunday match',
       day === 5 ? 'Saturday is brief, optional preparation to preserve Sunday performance. Full rest is valid; no catch-up lower workout is added.' : 'Competition takes priority over the usual lower-body session. Record actual playing time and contacts separately.');
+    if (settings.revision === '10' && day === 0 && date && readiness === 'unrecorded' &&
+      getCalendarMatch(settings, new Date(Date.parse(date) - 86400000).toISOString().slice(0, 10)).scheduled)
+      add('post-match', 'Sunday match scheduled', 'Check recovery before resuming throwing and heavy work.');
     if (settings.revision === '13.1' && match && day === 0) add('match-week', 'Upcoming Sunday match', 'Monday approach contacts are capped and hurdles are omitted. The saved base week is retained.');
     const previousMatch = week === 1 ? settings.previousSundayMatch : !!week && settings.matchWeeks.includes(week - 1);
     if (settings.revision === '13.1' && previousMatch && day === 0) add('post-match', 'Match on the previous Sunday', 'Maximal Monday jumping is omitted. Controlled upper-body work remains subject to readiness and your recorded guidance.');

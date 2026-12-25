@@ -13,7 +13,8 @@ import { ZodIssueCode } from "zod";
 import { MasterProgramSettingsSchema } from './volleyball-master-plan.ts';
 import { TrainingExposureSchema } from './training-exposure.ts';
 import { TrainingPreferencesSchema, OnboardingStateSchema } from './onboarding.ts';
-import { areComparableExercises } from './exercise-identity.ts';
+import { PreviousPerformanceIndex } from './history-cache.ts';
+import { initialSetDraft } from './workout-reuse.ts';
 
 var NutritionAmountSchema = zNumber().finite().min(0).max(2e4),
   FoodSchema = zObject({
@@ -823,6 +824,7 @@ var optionalAmount = (e) => zNumber().finite().min(0).max(e).nullable(),
       target: zString().max(100),
       cue: zString().max(500),
       done: zBoolean(),
+      skipped: zBoolean().optional(),
     }),
   ).max(20),
   TrainingGoalSchema = zEnum([`strength`, `hypertrophy`, `power`, `jump`, `mobility`, `recovery`, `capacity`, `sport`]),
@@ -868,10 +870,10 @@ var optionalAmount = (e) => zNumber().finite().min(0).max(e).nullable(),
     exercises: zArray(ExerciseSchema).max(40),
     warmup: PreparationSchema.optional(),
     cooldown: PreparationSchema.optional(),
-    programRevision: zEnum(['8.1', '13.1', '9']).optional(),
+    programRevision: zEnum(['8.1', '13.1', '9', '10']).optional(),
     programSessionId: zString().min(1).max(100).optional(),
     subtitle: zString().max(150).optional(),
-    customizedForProgram: zLiteral('9').optional(),
+    customizedForProgram: zEnum(['9', '10']).optional(),
     durationRange: zString().max(40).optional(),
     startTime: zString().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(),
   }),
@@ -918,6 +920,10 @@ var optionalAmount = (e) => zNumber().finite().min(0).max(e).nullable(),
     // still read without silently rewriting a saved installation.
     trainingGuidance: MasterProgramSettingsSchema.shape.clearance.optional(),
     sessionDrafts: zArray(SessionDraftSchema).max(1000).refine(drafts => new Set(drafts.map(draft => `${draft.date}:${draft.slot}`)).size === drafts.length, `Each day needs a unique session draft.`).optional(),
+    mobilityPreferences: zObject({
+      disabled: zArray(zString().min(1).max(120)).max(80),
+      instructions: zArray(zObject({ key: zString().min(1).max(120), text: zString().max(500) })).max(80),
+    }).optional(),
     timerSoundEnabled: zBoolean().optional(),
     timerSoundVolume: zNumber().finite().min(0).max(1).optional(),
     masterProgram: MasterProgramSettingsSchema.optional(),
@@ -953,6 +959,7 @@ var optionalAmount = (e) => zNumber().finite().min(0).max(e).nullable(),
       `The end time must be after the start time.`).optional(),
   }),
   SetLogSchema = zObject({
+    originalSetIndex: zNumber().int().min(0).safe().optional(),
     id: zString().min(1).max(80),
     kg: optionalAmount(2e3),
     reps: zNumber().int().min(0).max(1e3).nullable(),
@@ -997,10 +1004,10 @@ var optionalAmount = (e) => zNumber().finite().min(0).max(e).nullable(),
     kind: zEnum([`strength`, `sport`, `recovery`]),
     goal: TrainingGoalSchema.optional(),
     plannedMinutes: zNumber().int().min(1).max(600).optional(),
-    programRevision: zEnum(['8.1', '13.1', '9']).optional(),
+    programRevision: zEnum(['8.1', '13.1', '9', '10']).optional(),
     programSessionId: zString().min(1).max(100).optional(),
     subtitle: zString().max(150).optional(),
-    customizedForProgram: zLiteral('9').optional(),
+    customizedForProgram: zEnum(['9', '10']).optional(),
     durationRange: zString().max(40).optional(),
     startTime: zString().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(),
     status: zEnum([`active`, `completed`, `cancelled`, `deleted`]),
@@ -1132,7 +1139,7 @@ function topSet(e) {
 }
 function previousExercise(e, t, n, r) {
   for (let i of e
-    .filter((e) => e.status === `completed` && e.date <= n && e.id !== r)
+    .filter((e) => e.status === `completed` && e.deletedAt == null && e.date <= n && e.id !== r)
     .sort(
       (e, t) => t.date.localeCompare(e.date) || t.startedAt - e.startedAt,
     )) {
@@ -1166,21 +1173,8 @@ function formatDate(e, t = !1) {
     month: t ? `short` : `long`,
   });
 }
-/** Find one comparable movement in the newest completed source session.
- * Keep raw set ordinals: an unfinished first set must never borrow the second.
- * This imports only the dependency-free identity helper, not analytics/domain.
- */
-function previousSessionSeed(sessions, exercise, date) {
-  if (exercise.preparationOnly) return undefined;
-  for (const session of sessions.filter(entry => entry.status === 'completed' && entry.deletedAt == null && entry.date <= date)
-    .sort((a, b) => b.date.localeCompare(a.date) || b.startedAt - a.startedAt)) {
-    const candidates = session.exercises.filter(entry => !entry.preparationOnly && areComparableExercises(entry, exercise));
-    if (!candidates.length) continue;
-    return candidates.find(entry => entry.key === exercise.key) ?? (candidates.length === 1 ? candidates[0] : undefined);
-  }
-  return undefined;
-}
 function createSession(e, t, n, r, i) {
+  const history = new PreviousPerformanceIndex(i);
   let a = Date.now();
   return {
     id: crypto.randomUUID(),
@@ -1214,43 +1208,18 @@ function createSession(e, t, n, r, i) {
       done: !1,
     })),
     exercises: e.exercises.filter((exercise) => exercise.optionalWork !== true).map((e) => {
-      const t = e.preparationOnly ? undefined : previousSessionSeed(i, e, n);
+      const t = history.find(e, n)?.exercise;
       return {
         ...e,
         ...(e.loadIncrementKg == null && t?.loadIncrementKg != null ? { loadIncrementKg: t.loadIncrementKg } : {}),
         elapsedMs: 0,
         runningSince: null,
-        logs: Array.from(
-          {
-            length: e.sets,
-          },
-          (_, n) => {
-            const previous = t?.logs[n];
-            // A prescribed bodyweight-only movement may reuse genuine unloaded
-            // reps, but a loaded performance is not the same configuration.
-            // In particular, never reintroduce added load into limited work.
-            const bodyweightOnly = e.mode === 'bodyweight' && e.defaultKg === 0;
-            const r = previous?.done && !(bodyweightOnly && (previous.kg ?? 0) > 0) ? previous : undefined;
-            const targetRep = !e.measurement && !e.quantityUnit && e.mode !== 'timed'
-              && !/sec|min|\bhold\b/i.test(e.target) ? Number(e.target.match(/\d+/)?.[0]) : null;
-            const plannedReps = Number.isInteger(targetRep) && targetRep > 0 && targetRep <= 1000 ? targetRep : null;
-            const kg = e.preparationOnly ? (e.defaultKg ?? 0) : bodyweightOnly ? 0 : r ? r.kg : (e.defaultKg ?? null);
-            const reps = e.prescribedDistanceM != null ? e.prescribedDistanceM : r?.reps ?? plannedReps;
-            const inputSources = {
-              ...(kg != null ? { kg: e.preparationOnly || bodyweightOnly ? 'planned' : r ? 'history' : 'default' } : {}),
-              ...(reps != null ? { reps: e.prescribedDistanceM != null ? 'planned' : r?.reps != null ? 'history' : e.preparationOnly ? 'planned' : 'default' } : {}),
-            };
-            return {
-              id: crypto.randomUUID(),
-              kg,
-              reps,
-              seconds: e.prescribedDistanceM != null ? null : r?.seconds ?? null,
-              rir: null,
-              done: !1,
-              ...(Object.keys(inputSources).length ? { inputSources } : {}),
-            };
-          },
-        ),
+        logs: Array.from({ length: e.sets }, (_, index) => ({
+          id: crypto.randomUUID(),
+          ...initialSetDraft(e, history.find(e, n, '', index)?.log),
+          rir: null,
+          done: false,
+        })),
       };
     }),
   };

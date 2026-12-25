@@ -1,0 +1,67 @@
+import { useState, type MouseEvent } from 'react';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './components/ui';
+import { previewV10 } from './master-program-upgrade';
+import { V10_PHASES } from './volleyball-v10-plan';
+import { effectiveTrainingGuidance } from './training-guidance';
+import { ProgramDayPreview } from './V9ProgramUpgrade';
+
+function Progression() {
+  return <details className="v9-upgrade__day">
+    <summary><span><strong>Eight-week progression</strong><small>Recovery in week 5 · Reassess in week 8</small></span></summary>
+    {V10_PHASES.map(([week, title, advice]) => <p key={week}><strong>Week {week} · {title}</strong><br />{advice}</p>)}
+    <p>Keep 1–2 reps in reserve. Consider a small load increase only after every working set reaches the top of the range with clean technique and enough reserve. Stop explosive sets if speed or control drops.</p>
+    <p>After week 8 the base schedule continues. Missed sessions stay missed.</p>
+  </details>;
+}
+
+export function V10ProgramUpgrade({ profile, today, onApply, onClose, disabled }: {
+  profile: Parameters<typeof previewV10>[0]; today: string; onApply: () => Promise<boolean>; onClose: () => void; disabled: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const guidance = effectiveTrainingGuidance(profile);
+  const drafts = profile.sessionDrafts?.filter(item => item.date >= today && item.customized !== false).length ?? 0;
+  async function apply() {
+    setBusy(true);
+    try {
+      if (!await onApply()) setError('Could not save V10. Please retry after checking storage.');
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not save V10.'); }
+    finally { setBusy(false); }
+  }
+  return <Dialog open onOpenChange={(open: boolean) => { if (!open && !busy) onClose(); }}>
+    <DialogContent className="app-dialog v9-upgrade-sheet">
+      <DialogHeader className=""><DialogTitle className="">V10 Volleyball Athlete Programme</DialogTitle>
+        <DialogDescription className="">Review the full week before switching. Week 1 starts this week and changes apply from {today}.</DialogDescription></DialogHeader>
+      <div className="v9-upgrade__facts">
+        <p><strong>Four gym days · two practices</strong><span>Stationary gym drills. Full approaches and acceleration only on court. Each gym session includes a dynamic warm-up and optional cooldown.</span></p>
+        <p><strong>Saturday stays easy</strong><span>A scheduled Sunday match replaces Lower B. Otherwise train legs only when recovered.</span></p>
+      </div>
+      {(guidance?.heavyLifting !== 'cleared' || guidance.impact !== 'cleared') && <p role="status">This preview shows the full plan. Your saved training guidance limits lifting or impact work. Review guidance in Settings before training.</p>}
+      {previewV10(profile).map((day, i) => <ProgramDayPreview key={day.programSessionId} day={day} label={['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][i]} />)}
+      <Progression />
+      <p>Your current programme, weekly edits and {drafts} upcoming custom date edits will be saved for restore. V10 uses its own prescriptions. Active workouts, history, measurements and meals stay unchanged.</p>
+      {error && <p role="alert">{error}</p>}
+      <button type="button" className="btn full" disabled={busy || disabled} onClick={apply}>Apply V10 programme</button>
+      <button type="button" className="btn secondary full" disabled={busy} onClick={onClose}>Keep current programme</button>
+    </DialogContent>
+  </Dialog>;
+}
+
+export function V10Settings({ onRestore, onCalendar, disabled }: {
+  onRestore?: () => Promise<boolean>; onCalendar: () => void; disabled: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  return <section className="master-program v9-upgrade-sheet">
+    <h3>V10 Volleyball Athlete Programme</h3>
+    <Progression />
+    <button className="text-button" type="button" onClick={onCalendar}>Sunday match schedule</button>
+    {onRestore && <button className="text-button" type="button" disabled={disabled} onClick={() => setOpen(true)}>Restore previous program</button>}
+    <AlertDialog open={open} onOpenChange={setOpen}><AlertDialogContent className="app-dialog">
+      <AlertDialogHeader className=""><AlertDialogTitle className="">Restore your previous program?</AlertDialogTitle>
+        <AlertDialogDescription className="">Return to the saved plan and date edits. Current V10 weekly changes will be replaced. History, active workouts and measurements stay unchanged.</AlertDialogDescription></AlertDialogHeader>
+      <AlertDialogFooter className=""><AlertDialogCancel className="">Keep V10</AlertDialogCancel>
+        <AlertDialogAction className="" disabled={disabled} onClick={async (event: MouseEvent<HTMLButtonElement>) => { event.preventDefault(); if (await onRestore?.()) setOpen(false); }}>Restore previous program</AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent></AlertDialog>
+  </section>;
+}

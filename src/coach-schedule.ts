@@ -103,9 +103,13 @@ export function getCoachRecords(profile: { masterProgram?: MasterProgramSettings
 
 /** Last accepted interval wins, preserving earlier choices for interpretation. */
 export function getCoachPhase(settings: MasterProgramSettings, date: string): {
-  phase: CoachPhase; source: 'explicit' | 'legacy-cycle' | 'default'; startDate?: string; endDate?: string;
+  phase: CoachPhase; source: 'v10' | 'explicit' | 'legacy-cycle' | 'default'; startDate?: string; endDate?: string;
 } {
   CoachDateSchema.parse(date);
+  if (settings.revision === '10') {
+    const week = Math.floor((Date.parse(date) - Date.parse(settings.startDate)) / 604800000) + 1;
+    return { phase: week === 5 ? 'deload' : week === 8 ? 'evaluation' : 'normal', source: 'v10' };
+  }
   const selected = [...(settings.trainingPhases ?? [])].reverse().find(row => row.startDate <= date && date <= row.endDate);
   if (selected) return { ...selected, source: 'explicit' };
   if (settings.periodizationMode === 'legacy-cycle') {

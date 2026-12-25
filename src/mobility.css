@@ -1,0 +1,24 @@
+.mobility-tools,.mobility-settings { min-width:0; color:var(--sub); font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
+.mobility-tools .mobility-note { white-space:pre-wrap; color:var(--ink); }
+.warmup-flow__steps .mobility-tools { margin-left:52px; }
+.mobility-actions { display:grid; grid-template-columns:1fr auto auto; column-gap:16px; }
+.mobility-actions details { grid-column:1/-1; grid-row:1; }
+.mobility-actions button,.mobility-actions summary,.mobility-settings summary,.mobility-settings label { display:flex; align-items:center; gap:5px; background:none; padding:0; min-height:44px; border:0; cursor:pointer; color:var(--accent); font:inherit; font-weight:550; }
+.mobility-actions summary { width:fit-content; }
+.mobility-actions summary::after { content:'+'; }
+.mobility-actions details[open] summary::after { content:'−'; }
+.mobility-actions>button { position:relative; grid-row:1; grid-column:2; align-self:start; }
+.mobility-actions>button:last-child { grid-column:3; color:var(--sub); }
+.mobility-diagram { display:flex; align-items:center; gap:12px; margin:4px 0 12px; color:var(--ink); }
+.mobility-diagram svg { width:86px; flex:none; }
+.mobility-tools .timed-set-timer__clock { font-size:40px; }
+.mobility-tools .timed-set-duration { flex-wrap:wrap; gap:0 6px; justify-content:center; }
+.mobility-tools .timed-set-timer { margin:8px 0; }
+.mobility-tools .timed-set-timer__actions { gap:4px; flex-wrap:wrap; }
+.mobility-settings details { border-top:1px solid var(--line); }
+.mobility-settings summary { color:var(--ink); justify-content:space-between; }
+.mobility-settings summary::after { content:'+'; color:var(--sub); }
+.mobility-settings details[open] summary::after { content:'−'; }
+.mobility-settings label { flex-wrap:wrap; color:var(--ink); margin-bottom:8px; }
+.mobility-settings input[type=checkbox] { width:22px; height:22px; accent-color:var(--accent); }
+.mobility-settings textarea { width:100%; min-height:84px; border:1px solid var(--line); border-radius:12px; padding:8px; font-size:16px; background:var(--surface); color:var(--ink); }

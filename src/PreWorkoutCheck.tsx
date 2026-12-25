@@ -13,8 +13,9 @@ export interface PreWorkoutRecommendation {
   detail?: string;
   changes?: { name: string; before: string; after: string }[];
 }
-export function PreWorkoutCheck({ date, name, disabled = false, guidanceLimited = false,
+export function PreWorkoutCheck({ date, name, recoveryAdvice, disabled = false, guidanceLimited = false,
   onOpenChange, onReviewGuidance, originalReference, recommendation, onContinue }: {
+  recoveryAdvice?: { detail: string; sunday: boolean; caution: boolean };
   date: string; name: string; disabled?: boolean; guidanceLimited?: boolean;
   onOpenChange: (open: boolean) => void;
   onReviewGuidance?: () => void;
@@ -48,7 +49,8 @@ export function PreWorkoutCheck({ date, name, disabled = false, guidanceLimited 
     <DialogContent className="app-dialog pre-workout-sheet">
       <DialogHeader className=""><StepTrack steps={resting ? 1 : 2} current={Number(fit !== null && decision !== null) + Number(!resting && warmedUp !== null)} /><DialogTitle className="">Ready to Train?</DialogTitle><DialogDescription className="">{name}</DialogDescription></DialogHeader>
       <p className="pre-workout__date">{new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}</p>
-      <fieldset className="pre-workout__question"><legend>Feeling fit to train?</legend>
+      {recoveryAdvice && <p className="pre-workout__note" role={recoveryAdvice.caution ? 'status' : undefined}>{recoveryAdvice.detail}</p>}
+      <fieldset className="pre-workout__question"><legend>{recoveryAdvice?.sunday ? 'Recovered and ready for Lower B?' : 'Feeling fit to train?'}</legend>
         <div role="group" aria-label="Feeling fit to train?">
           <button type="button" disabled={locked} aria-label="Yes — fit to train" aria-pressed={fit === true} onClick={() => { setFit(true); setDecision('scheduled'); setError(''); }}><span>Yes</span>{fit === true && <Check size={17} aria-hidden="true" />}</button>
           <button type="button" disabled={locked} aria-pressed={fit === false} onClick={() => { setFit(false); setDecision(null); setError(''); }}><span>Not quite</span>{fit === false && <Check size={17} aria-hidden="true" />}</button>
@@ -61,8 +63,8 @@ export function PreWorkoutCheck({ date, name, disabled = false, guidanceLimited 
       {fit === false && <section className="pre-workout__adjustment" aria-label="Choose today's training">
         <p>Nothing changes until you choose. If movement hurts, you feel unwell or landings are unstable, choose recovery or rest.</p>
         <div role="group" aria-label="Training adjustment">
-          <button type="button" disabled={locked} aria-pressed={decision === 'original'} onClick={() => setDecision('original')}>Continue original workout{decision === 'original' && <Check size={17} aria-hidden="true" />}</button>
-          <button type="button" disabled={locked} aria-pressed={decision === 'lighter'} onClick={() => setDecision('lighter')}>Use suggested lighter workout{decision === 'lighter' && <Check size={17} aria-hidden="true" />}</button>
+          {!recoveryAdvice?.sunday && <><button type="button" disabled={locked} aria-pressed={decision === 'original'} onClick={() => setDecision('original')}>Continue original workout{decision === 'original' && <Check size={17} aria-hidden="true" />}</button>
+          <button type="button" disabled={locked} aria-pressed={decision === 'lighter'} onClick={() => setDecision('lighter')}>Use suggested lighter workout{decision === 'lighter' && <Check size={17} aria-hidden="true" />}</button></>}
           <button type="button" disabled={locked} aria-pressed={decision === 'recovery'} onClick={() => setDecision('recovery')}>Switch to recovery session{decision === 'recovery' && <Check size={17} aria-hidden="true" />}</button>
           <button type="button" disabled={locked} aria-pressed={resting} onClick={() => setDecision('rest')}>Rest today{resting && <Check size={17} aria-hidden="true" />}</button>
         </div>

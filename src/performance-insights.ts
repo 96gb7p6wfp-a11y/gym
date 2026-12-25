@@ -190,7 +190,7 @@ export function getProgressionRecommendation(exercise: ProgressionExercise, sess
       const increase = round(best.kg + desired, 3);
       if (increase <= best.kg * 1.05 + 0.0001) return {
         ...base, previous: previousLabel, kind: 'load', title: `${number(increase)} kg × ${range[0]}`, kg: increase, reps: range[0],
-        cue: 'Choose the smallest practical increment available on this equipment. Start at the bottom of your rep range; applying a suggestion is always optional.', reason: requiredRir === 2 ? 'All sets reached the top of the range with 2+ reps in reserve in two sessions.' : `All planned sets reached the top of the range with at least ${requiredRir} rep in reserve in two comparable sessions.`,
+        cue: 'Only increase after every rep was technically sound. Use the smallest practical increment and start at the bottom of the range. Holding is always fine.', reason: requiredRir === 2 ? 'All sets reached the top of the range with 2+ reps in reserve in two sessions.' : `All planned sets reached the top of the range with at least ${requiredRir} rep in reserve in two comparable sessions.`,
       };
     }
   }

@@ -5,9 +5,9 @@ import type { ActivityRecord } from './activities.ts';
 import { isGymTraining } from './training-classification.ts';
 import { shiftReportDate, type ReportSession } from './weekly-report.ts';
 
-export type CoachProgressPeriod = '4w' | '12w' | 'all';
-export const coachPeriodLabel = (period: CoachProgressPeriod) => period === '4w' ? '4 weeks' : period === '12w' ? '12 weeks' : 'All time';
-export const coachPeriodStart = (today: string, period: CoachProgressPeriod) => period === 'all' ? '0000-01-01' : shiftReportDate(today, period === '4w' ? -27 : -83);
+export type CoachProgressPeriod = '4w' | '8w' | '12w' | 'all';
+export const coachPeriodLabel = (period: CoachProgressPeriod) => period === 'all' ? 'All time' : parseInt(period, 10) + ' weeks';
+export const coachPeriodStart = (today: string, period: CoachProgressPeriod) => period === 'all' ? '0000-01-01' : shiftReportDate(today, 1 - parseInt(period, 10) * 7);
 const finite = (value: number | null | undefined): value is number => typeof value === 'number' && Number.isFinite(value);
 const validRir = (value: number | null | undefined): value is number => finite(value) && value >= 0 && value <= 10;
 const clean = (value?: string) => value?.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-GB') ?? '';

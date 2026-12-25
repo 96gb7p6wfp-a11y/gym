@@ -66,7 +66,7 @@ test('one tap reuses only the current unfinished set, clears invalid drafts and 
   await focus.getByRole('button', { name: `View ${NAME} set 2`, exact: true }).click();
   await focus.getByRole('button', { name: `Reuse previous ${NAME} set 2 weights and reps`, exact: true }).click();
   await expect(focus.getByRole('textbox', { name: `${NAME} set 2 weight in kilograms`, exact: true })).toHaveValue('0');
-  await expect(focus.getByRole('spinbutton', { name: `${NAME} set 2 reps`, exact: true })).toHaveValue('6');
+  await expect(focus.getByRole('spinbutton', { name: `${NAME} set 2 reps`, exact: true })).toHaveValue('8');
 });
 
 test('quick RIR is explicit, clearable and persists without completing a set or starting rest', async ({ page }) => {

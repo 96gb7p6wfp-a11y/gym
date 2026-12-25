@@ -75,7 +75,7 @@ export function WorkoutPlanPreview({ open, onOpenChange, plan, dayLabel, warmup,
     .filter(pair => pair.length === 2 && pair[0].superset!.order === 1 && pair[1].superset!.order === 2);
   const trapBar = plan.programRevision === '8.1' && /heavy lower b/i.test(plan.name) ? findLibraryExercise('Trap Bar Deadlift') : undefined;
   const locked = disabled || busy;
-  const sprintEntries = plan.exercises.filter(exercise => exercise.prescribedDistanceM != null);
+  const sprintEntries = plan.programRevision === '10' ? [] : plan.exercises.filter(exercise => exercise.prescribedDistanceM != null);
   const restLabel = (exercise: PlanExercise) => exercise.restRange ? `${exercise.restRange} rest` : previewRestLabel(exercise);
   const plannedSequence = workingExercises.map(exercise => ({ ...exercise, logs: [] }));
 
@@ -147,7 +147,7 @@ export function WorkoutPlanPreview({ open, onOpenChange, plan, dayLabel, warmup,
           <DialogDescription className="">{prescription.label === 'Preparation' ? prescription.objective : purpose.subtitle}</DialogDescription>
         </DialogHeader>
         <div className="plan-preview__metadata"><div className="plan-preview__summary"><span><Clock3 size={15} aria-hidden="true" />{prescription.duration}</span><span>{workingExercises.length} exercises · {workingSets} sets</span></div>
-        <p className="plan-preview__scope">{viewingBase ? 'Full V9 base · read-only reference. Starting uses the recommendation below.' : `For ${dayLabel} only. Weekly plan unchanged.`}</p></div>
+        <p className="plan-preview__scope">{viewingBase ? `Full V${plan.programRevision} base · read-only reference. Starting uses the recommendation below.` : `For ${dayLabel} only. Weekly plan unchanged.`}</p></div>
         {hasBaseDifference && viewingBase && <section className="plan-preview__recommendation" aria-label="Executable recommendation">
           <div><span>Recommended for {dayLabel}</span><strong>{plan.name}</strong><p>{recommendation.mandatoryExercises} exercises · {recommendation.workingSets} sets · {recommendation.duration}</p></div>
           <p className="plan-preview__recommendation-reason">{limitation?.title ?? (recommendation.reasons.find(reason => /readiness|deload|evaluation|phase|today-edit/.test(reason.code))?.title ?? 'Adjusted for this date. The full base stays unchanged.')}</p>
@@ -157,7 +157,7 @@ export function WorkoutPlanPreview({ open, onOpenChange, plan, dayLabel, warmup,
         {hasBaseDifference && !viewingBase && basePlan && <button type="button" className="plan-preview__baseline-link" onClick={() => setShowBase(true)}>
           <span>Full baseline</span><strong>{basePlan.name}</strong><small>{basePlan.exercises.filter(exercise => !exercise.optionalWork).length} exercises · {basePlan.exercises.filter(exercise => !exercise.optionalWork).reduce((sum, exercise) => sum + exercise.sets, 0)} sets · {getWorkoutPrescription({ plan: basePlan }).duration}</small><ChevronRight size={18} aria-hidden="true" />
         </button>}
-        {basePlan && <div className="plan-preview__variant" role="group" aria-label="V9 prescription view">{([['Full V9 base', true], ['Recommended today', false]] as const).map(([label, value]) => <button type="button" key={label} disabled={busy} aria-pressed={showBase === value} onClick={() => { setShowBase(value); setMenuKey(null); setEditor(null); setGuide(null); setLibraryOpen(false); setReplaceKey(null); }}>{label}</button>)}</div>}
+        {basePlan && <div className="plan-preview__variant" role="group" aria-label={`V${plan.programRevision} prescription view`}>{([[`Full V${plan.programRevision} base`, true], ['Recommended today', false]] as const).map(([label, value]) => <button type="button" key={label} disabled={busy} aria-pressed={showBase === value} onClick={() => { setShowBase(value); setMenuKey(null); setEditor(null); setGuide(null); setLibraryOpen(false); setReplaceKey(null); }}>{label}</button>)}</div>}
         {onReviewV9Draft && <button type="button" className="text-button" disabled={locked} onClick={() => { onOpenChange(false); onReviewV9Draft(); }}>Review saved date edit</button>}
         {!viewingBase && onReviewReset && <button type="button" className="text-button" onClick={onReviewReset}>Review date-only reset</button>}
         {!viewingBase && <WorkoutPrescriptionSummary prescription={prescription} onReviewGuidance={reviewGuidance ? () => { onOpenChange(false); reviewGuidance(); } : undefined} compact={Boolean(basePlan)} />}
@@ -170,6 +170,7 @@ export function WorkoutPlanPreview({ open, onOpenChange, plan, dayLabel, warmup,
         </details>}
         <section className="plan-preview__main" aria-label="Main workout">
           <h3>Main workout</h3>
+          {displayPlan.programRevision === '10' && <p className="small-note">{displayPlan.note}</p>}
           {workingExercises.length > 0 ? <ol className="plan-preview__list" aria-label="Scheduled exercises">
             {workingExercises.map((exercise, index) => {
               const last = previous?.(exercise);
@@ -190,7 +191,7 @@ export function WorkoutPlanPreview({ open, onOpenChange, plan, dayLabel, warmup,
             })}
           </ol> : <p className="plan-preview__empty">{displayPlan.kind === 'recovery' ? 'An easy day. View your preparation above, then start your mobility routine.' : 'Add a movement to prepare your session.'}</p>}
           {displayPlan.programRevision === '8.1' && contacts.planned > 0 && <p className="plan-preview__contacts">{contacts.planned} planned main jump contacts. A ceiling, not a target; stop sooner if quality drops.</p>}
-          {(displayPlan.programRevision === '13.1' || displayPlan.programRevision === '9') && contacts.planned > 0 && <p className="plan-preview__contacts">{contacts.planned} planned gym jump contacts. A starting recommendation, not a quota. Excludes preparation, volleyball and PE; stop sooner if quality drops.</p>}
+          {displayPlan.programSessionId !== 'v10-approach-technique' && (displayPlan.programRevision === '13.1' || displayPlan.programRevision === '9' || displayPlan.programRevision === '10') && contacts.planned > 0 && <p className="plan-preview__contacts">{contacts.planned} planned gym jump contacts. A starting recommendation, not a quota. Excludes preparation, volleyball and PE; stop sooner if quality drops.</p>}
           {supersets.length > 0 && <details className="plan-preview__optional plan-preview__supersets"><summary>Superset order<ChevronRight size={17} aria-hidden="true" /></summary><ul aria-label="Prescribed supersets">{supersets.map(pair => {
             const rounds = Math.min(pair[0].superset!.rounds ?? Infinity, pair[1].superset!.rounds ?? Infinity, pair[0].sets, pair[1].sets);
             return <li key={pair[0].superset!.id}><div><strong>Superset {pair[0].superset!.label}</strong><p>{pair[0].name} → {pair[1].name}<br />{rounds} paired rounds · {pair[0].superset!.restAfterRound} sec after each pair</p>{pair.filter(exercise => exercise.sets > rounds).map(exercise => <p key={exercise.key}>{exercise.name}: {exercise.sets - rounds} remaining {exercise.sets - rounds === 1 ? 'set' : 'sets'} separately · {exercise.rest} sec rest.</p>)}</div></li>;

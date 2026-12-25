@@ -1,5 +1,5 @@
 import { DEFAULT_PROFILE, ProfileSchema } from './domain.js';
-import { getMasterProgramPhase, getMasterProgramWeek, type MasterProgramSettings } from './volleyball-master-plan.ts';
+import { programmePhase, getMasterProgramWeek, type MasterProgramSettings } from './volleyball-master-plan.ts';
 import { effectiveTrainingGuidance } from './training-guidance.ts';
 import type { z } from 'zod';
 
@@ -16,7 +16,7 @@ export function trainingBlockStatus(settings: MasterProgramSettings, date: strin
   if (settings.revision === '9') return 'Weekly training · readiness-led';
   if (date < settings.startDate) return `Upcoming · starts ${settings.startDate}`;
   const week = getMasterProgramWeek(settings.startDate, date);
-  return week ? `Week ${week} of 8 · ${getMasterProgramPhase(week)}` : 'Block complete · saved weekly plan continues';
+  return week ? `Week ${week} of 8 · ${programmePhase(week, settings.revision)}` : 'Block complete · saved weekly plan continues';
 }
 
 export function getTrainingPlanStatus(profile: StatusProfile, today: string, selectedDate = today) {

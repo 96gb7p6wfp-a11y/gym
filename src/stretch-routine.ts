@@ -1,4 +1,4 @@
-export interface StretchStep { key: string; name: string; target: string; cue: string; done: boolean }
+export interface StretchStep { key: string; name: string; target: string; cue: string; done: boolean; skipped?: boolean }
 
 const stretches: Omit<StretchStep, 'done'>[] = [
   { key: 'recovery-calf', name: 'Gastrocnemius Stretch', target: '20–30 sec / side', cue: 'Keep the back heel down and knee straight. Use a gentle hold.' },

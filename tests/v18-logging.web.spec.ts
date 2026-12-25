@@ -244,7 +244,7 @@ test('Focus keeps previous-workout reuse separate from the last completed set an
   await expect(page.locator('.focused-exercise__previous')).toContainText('55 kg × 7');
   const deadline = await page.evaluate(() => sessionStorage.getItem('setline.rest-deadline.v1'));
   await prior.click();
-  await expect(weight(page, 2)).toHaveValue('55'); await expect(reps(page, 2)).toHaveValue('7');
+  await expect(weight(page, 2)).toHaveValue('55'); await expect(reps(page, 2)).toHaveValue('5'); // 7 falls outside the current 8-rep target.
   await latest.click();
   await expect(weight(page, 2)).toHaveValue('60'); await expect(reps(page, 2)).toHaveValue('8');
   await page.clock.runFor(1000);

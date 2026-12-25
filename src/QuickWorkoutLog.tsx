@@ -3,6 +3,8 @@ import { Check, Minus, Plus, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { DecimalWeightInput } from './DecimalWeightInput';
 import { CompletionIntentGate, type CompletionIntent } from './set-completion';
+import type { PreviousPerformance } from './history-cache';
+import { reuseFromMatch } from './workout-reuse';
 import { formatPreviousSet } from './previous-performance';
 import { TimedSetControls } from './TimedSetControls';
 import type { TimedSetAction } from './timed-sets';
@@ -22,7 +24,7 @@ import './quick-workout-log.css';
 interface QuickWorkoutLogProps {
   sessionId: string;
   exercises: FocusedExercise[];
-  previous: (exercise: FocusedExercise) => { exercise: { logs: FocusedSetLog[] } } | null;
+  previous: (exercise: FocusedExercise, index: number) => PreviousPerformance | null;
   onSet: (exerciseKey: string, setId: string, patch: Partial<FocusedSetLog>) => void;
   onDone: (exerciseKey: string, setId: string, done: boolean, intent?: CompletionIntent) => boolean;
   onTimer: (exerciseKey: string, options?: TimedSetAction) => void;
@@ -50,7 +52,7 @@ const numberInput = (raw: string, maximum: number, integer = true) => {
 };
 
 function QuickSetRow({ sessionId, exercise, log, index, previous, onSet, onDone, onTimer, onSelect, onInvalidChange, now, editing, showLoad, onLoadInteraction, onLoadValidityChange, adjusting, onAdjust, onAdjustmentFinished }: Pick<QuickWorkoutLogProps, 'sessionId' | 'onSet' | 'onDone' | 'onTimer' | 'onSelect' | 'onInvalidChange' | 'now' | 'editing'> & {
-  exercise: FocusedExercise; log: FocusedSetLog; index: number; previous?: FocusedSetLog;
+  exercise: FocusedExercise; log: FocusedSetLog; index: number; previous: PreviousPerformance | null;
   showLoad: boolean; onLoadInteraction: () => void; onLoadValidityChange: (id: string, invalid: boolean) => void;
   adjusting: boolean; onAdjust: () => void; onAdjustmentFinished: () => void;
 }) {
@@ -59,7 +61,7 @@ function QuickSetRow({ sessionId, exercise, log, index, previous, onSet, onDone,
   const [, renderGate] = useState(0);
   const [invalidWeight, setInvalidWeight] = useState(false);
   const [reuseRevision, setReuseRevision] = useState(0);
-  const metric = formatPreviousSet(exercise, previous);
+  const metric = formatPreviousSet(exercise, previous?.log);
   const kind = exerciseInputKind(exercise);
   const timed = kind === 'duration';
   const optionalLoad = kind === 'bodyweight' || timed || (kind === 'distance' && showLoad);
@@ -70,9 +72,10 @@ function QuickSetRow({ sessionId, exercise, log, index, previous, onSet, onDone,
   const canCopyLast = lastSet && (lastSet.patch.kg !== log.kg || lastSet.patch.reps !== log.reps);
   const hasLastSetSuggestion = !log.done && Object.values(log.inputSources ?? {}).includes('last-set');
   const weightStep = exerciseLoadIncrement(exercise);
-  const reusePrevious = !editing && !log.done && previous?.done && (kind === 'weight' || kind === 'bodyweight')
-    && previous.reps != null && previous.reps > 0 && (kind === 'bodyweight' || previous.kg != null)
-    && (previous.kg !== log.kg || previous.reps !== log.reps);
+  const reuse = !editing && !log.done && (kind === 'weight' || kind === 'bodyweight')
+    ? reuseFromMatch(exercise, previous, invalidWeight ? { reps: log.inputSources?.reps } : log.inputSources) : null;
+  const reusePrevious = reuse && (('kg' in reuse.patch && reuse.patch.kg !== log.kg)
+    || ('reps' in reuse.patch && reuse.patch.reps !== log.reps));
 
   function arm() {
     gate.arm(target);
@@ -119,9 +122,13 @@ function QuickSetRow({ sessionId, exercise, log, index, previous, onSet, onDone,
     // stable until an explicit input/edit action or a finished button action.
     onFocusCapture={event => { if (!log.done && event.target instanceof HTMLInputElement) onAdjust(); }}>
     <span className="quick-set__number" aria-label={`Set ${index + 1}`}>{index + 1}</span>
-    {log.done ? <span className="quick-set__previous" aria-label={`Previous ${name}`}>{metric ?? '—'}</span>
+    <div className="quick-set__previous">
+    {log.done ? <span aria-label={`Previous ${name}`}>{metric ?? '—'}</span>
       : <button type="button" className="quick-set__previous quick-set__adjust-target" aria-label={`Previous ${name}`}
         title="Adjust this set" onClick={onAdjust}>{metric ?? '—'}</button>}
+    {metric && previous && <time dateTime={previous.session.date}>{previous.session.date}</time>}
+    {!log.done && log.inputSources?.kg === 'default' && log.kg === exercise.defaultKg && <small>Planned load</small>}
+    </div>
     {timed ? <>
       {showLoad && weightInput}
       <input className="set-input quick-set__duration" type="number" min="0" max={inMinutes ? 1440 : 86400}
@@ -146,12 +153,12 @@ function QuickSetRow({ sessionId, exercise, log, index, previous, onSet, onDone,
       {(kind === 'weight' || showLoad) && <div><button type="button" aria-label={`Decrease ${name} weight by ${weightStep} kg`} onClick={() => stepWeight(-1)}><Minus size={17} aria-hidden="true" /></button><small>{weightStep} kg</small><button type="button" aria-label={`Increase ${name} weight by ${weightStep} kg`} onClick={() => stepWeight(1)}><Plus size={17} aria-hidden="true" /></button></div>}
       <div><button type="button" aria-label={`Decrease ${name} reps`} onClick={() => edit({ reps: Math.max(1, (log.reps ?? plannedRepetitions(exercise.target) ?? 1) - 1) })}><Minus size={17} aria-hidden="true" /></button><small>Reps</small><button type="button" aria-label={`Increase ${name} reps`} onClick={() => edit({ reps: Math.min(1000, (log.reps ?? plannedRepetitions(exercise.target) ?? 0) + 1) })}><Plus size={17} aria-hidden="true" /></button></div>
     </div>}
-    {reusePrevious && previous && <div className="quick-set__review"><button type="button" aria-label={`Reuse previous ${name} weights and reps`}
+    {reusePrevious && reuse && <div className="quick-set__review"><button type="button" aria-label={`Reuse previous ${name} weights and reps`}
       onClick={() => {
         setReuseRevision(value => value + 1); setInvalidWeight(false);
         onInvalidChange(log.id, false); onLoadValidityChange(log.id, false);
-        if (optionalLoad && (previous.kg ?? 0) > 0) onLoadInteraction();
-        edit({ kg: previous.kg, reps: previous.reps });
+        if (optionalLoad && (reuse.patch.kg ?? 0) > 0) onLoadInteraction();
+        edit(reuse.patch);
         onAdjustmentFinished();
       }}><RotateCcw size={14} aria-hidden="true" />Use previous</button></div>}
     {hasLastSetSuggestion && <p className="quick-set__suggestion" aria-label={`${name} suggestion`}>Last-set suggestion · editable</p>}
@@ -195,7 +202,6 @@ function QuickExercise(props: QuickWorkoutLogProps & { exercise: FocusedExercise
   const invalidLoads = useRef(new Set<string>());
   const showLoad = optionalLoad && (loadOpen || recordedLoad);
   const singleQuantity = (optionalLoad || kind === 'distance') && !showLoad;
-  const prior = previous(exercise)?.exercise;
   const inMinutes = /\bmin(?:ute)?s?\b/i.test(exercise.target);
   const quantityLabel = timed ? inMinutes ? 'Minutes' : 'Seconds' : exercise.quantityUnit === 'm' ? 'Metres' : 'Reps';
   const recommendation = useExerciseProgression(exercise, props.sessions,
@@ -215,6 +221,8 @@ function QuickExercise(props: QuickWorkoutLogProps & { exercise: FocusedExercise
         <span aria-label="Sets completed">{exercise.logs.filter(set => set.done).length} / {exercise.logs.length}</span>
       </div>
       <p>{exercise.target}{exercise.perSide ? ' per side' : ''}</p>
+      {exercise.key.startsWith('master-v10-') && exercise.cue && ['Speed', 'Power', 'Technique', 'Jump'].includes(exercise.group) &&
+          <p className="small-note">{exercise.cue}</p>}
       {exercise.equipmentLabel && <p className="quick-exercise__equipment">{exercise.equipmentLabel}</p>}
     </header>
     <div className={`quick-log-head${singleQuantity ? ' quick-log-head--single' : ''}`} aria-hidden="true">
@@ -224,7 +232,7 @@ function QuickExercise(props: QuickWorkoutLogProps & { exercise: FocusedExercise
       <span>{quantityLabel}</span><span>Done</span>
     </div>
     {exercise.logs.map((log, index) => <QuickSetRow key={`${sessionId}-${exercise.key}-${log.id}-${appliedVersions[log.id] ?? 0}-${props.undoActivation?.exerciseKey === exercise.key && props.undoActivation.setId === log.id ? props.undoActivation.version : 0}`} {...props}
-      exercise={exercise} log={log} index={index} previous={prior?.logs[index]} showLoad={showLoad}
+      exercise={exercise} log={log} index={index} previous={previous(exercise, log.originalSetIndex ?? index)} showLoad={showLoad}
       adjusting={adjustingSetId === log.id} onAdjust={() => setAdjustingSetId(log.id)} onAdjustmentFinished={() => setAdjustingSetId(null)}
       onLoadInteraction={() => setLoadOpen(true)} onLoadValidityChange={(id, invalid) => { if (invalid) invalidLoads.current.add(id); else invalidLoads.current.delete(id); }} />)}
     <details className="quick-exercise__effort"><summary>Details <span>Optional</span></summary>

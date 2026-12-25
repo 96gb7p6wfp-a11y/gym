@@ -5,11 +5,12 @@ import './training-exposure.css';
 const sorenessNames = { shoulderSoreness: 'Shoulder', kneeSoreness: 'Knee', achillesSoreness: 'Achilles' } as const;
 
 /** Optional details stay collapsed during normal set logging. */
-export function TrainingExposureFields({ value, onChange, defaultSport = 'volleyball', disabled = false }: {
+export function TrainingExposureFields({ value, onChange, defaultSport = 'volleyball', disabled = false, expanded = false }: {
   value?: TrainingExposure;
   onChange: (value: TrainingExposure) => void;
   defaultSport?: 'volleyball' | 'pe' | 'other';
   disabled?: boolean;
+  expanded?: boolean;
 }) {
   const id = useId();
   const update = (field: keyof TrainingExposure, next: unknown) => {
@@ -25,7 +26,7 @@ export function TrainingExposureFields({ value, onChange, defaultSport = 'volley
     if (next === undefined || (Number.isFinite(next) && next >= 0
       && (field === 'hardJumpContacts' ? Number.isInteger(next) && next <= 5000 : next <= 10))) update(field, next);
   };
-  return <details className="training-exposure-fields">
+  return <details className="training-exposure-fields" open={expanded || undefined}>
     <summary>Jump load & how you felt<span>Optional</span></summary>
     <fieldset disabled={disabled}>
       {defaultSport === 'other' && <label htmlFor={`${id}-sport`}>Training type<select id={`${id}-sport`} aria-label="Training type" value={value?.sport ?? defaultSport} onChange={event => update('sport', event.target.value)}><option value="other">Other activity</option><option value="volleyball">Volleyball</option><option value="pe">School PE</option></select></label>}

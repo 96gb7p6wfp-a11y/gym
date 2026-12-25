@@ -53,11 +53,11 @@ test('history labels preserve completed records, source IDs, decimal weights and
   assert.equal(previousPerformance(exercise, sessions, '2026-10-02', 'today', 1)?.label, '62.5 kg × 8');
 });
 
-test('latest comparable session with an unknown set is not silently replaced by an older performance', () => {
+test('unfinished sets fall back to the most recent comparable ordinal and expose the source date', () => {
   const older = workout('2026-09-01'), latest = workout();
   latest.exercises[0].logs[0].done = false;
   const exercise = latest.exercises[0];
-  assert.equal(previousPerformance(exercise, [older, latest], '2026-10-02'), undefined);
+  assert.equal(previousPerformance(exercise, [older, latest], '2026-10-02')?.date, older.date);
   assert.equal(previousPerformance(exercise, [latest, older], '2026-10-02', '', 3), undefined);
   assert.equal(previousPerformance(exercise, [latest, older], '2026-10-02', '', -1), undefined);
 });
