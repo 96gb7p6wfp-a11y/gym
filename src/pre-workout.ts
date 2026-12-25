@@ -3,6 +3,7 @@ import type { MasterProgramSettings, MasterReadiness } from './volleyball-master
 import { CoachDateSchema } from './coach-schedule.ts';
 import type { PlanDay } from './workout-customization';
 import { findLibraryExercise } from './exercise-library.ts';
+import type { V10Selection } from './v10-recovery';
 
 export type PreWorkoutFeeling = 'normal' | 'tired' | 'poor';
 /** Workout dose and the answer about feeling fit are independent. Continuing
@@ -13,6 +14,7 @@ export interface PreWorkoutChoice {
   fit: boolean;
   decision: PreWorkoutDecision;
   warmedUp: boolean;
+  selection?: V10Selection;
 }
 export const preWorkoutReadinessStatus = (feeling: PreWorkoutFeeling): MasterReadiness =>
   feeling === 'normal' ? 'green' : feeling === 'tired' ? 'yellow' : 'red';

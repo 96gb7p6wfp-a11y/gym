@@ -54,6 +54,47 @@ export function v10Recovery(): PlanDay {
     note: 'Full rest, a comfortable walk or gentle mobility, foot stability and breathing. Keep any match preparation light. No catch-up work.' };
 }
 
+// Apply the same optional menu to a fresh template and a cloned, saved V10 week.
+// Never rewrite a saved day, duplicate a substitution or re-add a removed anchor.
+function offerPerformanceWork(week: PlanDay[]): PlanDay[] {
+  for (const day of week) {
+    if (day.programRevision !== '10' || day.customizedForProgram) continue;
+    const insert = (before: string, additions: PlanExercise[]) => {
+      const index = day.exercises.findIndex(item => item.key === 'master-v10-' + before);
+      if (index < 0) return;
+      const absent = additions.filter(extra => !day.exercises.some(item =>
+        item.key === extra.key || item.exerciseId === extra.exerciseId || item.name === extra.name));
+      day.exercises.splice(index, 0, ...absent.slice(0, Math.max(0, 40 - day.exercises.length)));
+    };
+    if (day.programSessionId === 'v10-lower-a') {
+      insert('cmj', [exercise('pogo', 'Pogo Jump', 'Reactive', 2, '10', 120,
+        'Use small two-foot bounces with quick, quiet contacts. Start with one set. Only try two if comfortable through the next morning. Stop for calf or Achilles symptoms or slower contacts.',
+        { ...body, jumpContactsPerRep: 1, optionalWork: true })]);
+    }
+    if (day.programSessionId === 'v10-lower-b') {
+      insert('copenhagen', [
+        exercise('calf-hold', 'Standing Calf Isometric Hold', 'Calves', 2, '30 sec', 90,
+          'Use support. Rise onto both forefeet and hold at a comfortable height. Breathe freely and stop for pain.',
+          { mode: 'timed', targetRpe: 6, optionalWork: true }),
+        exercise('split-hold', 'Split-Squat Isometric', 'Single-leg stability', 2, '20 sec', 60,
+          'Hold a stable support. Keep the front foot planted and hold a comfortable depth. Breathe, then switch sides. Match time without straining.',
+          { ...side, mode: 'timed', targetRpe: 6, optionalWork: true }),
+      ]);
+    }
+    const court = day.extraSession;
+    if (court?.programSessionId !== 'v10-approach-technique' || court.customizedForProgram) continue;
+    for (const item of court.exercises) {
+      if (!item.optionalWork || item.sets !== 2) continue;
+      if (item.key === 'master-v10-touch' && item.exerciseId === 'approach-jump' && item.target === '1 reps') {
+        item.sets = 3;
+        item.target = '2 reps';
+      }
+      if (item.key === 'master-v10-court-acceleration' && item.exerciseId === 'acceleration-sprint-5m' && item.target === '5 m') item.sets = 3;
+    }
+  }
+  return week;
+}
+
 export function createV10VolleyballMasterPlan(matchWeek = false): PlanDay[] {
   const tuesday = sport('tuesday-volleyball', 'Volleyball + optional technique', 'Practice 20:00–22:00. Skip extra jumping when practice already covers it. Log actual minutes and effort.');
   tuesday.extraSession = {
@@ -63,13 +104,13 @@ export function createV10VolleyballMasterPlan(matchWeek = false): PlanDay[] {
     exercises: [
       exercise('rhythm', 'Three-Step Approach Rhythm', 'Technique', 2, '3', 60, 'Rehearse your usual rhythm on court, staying low into the penultimate step.', { ...body, exerciseId: 'slow-approach-rhythm' }),
       exercise('plant', 'Penultimate Step Drill', 'Technique', 2, '2', 60, 'Link a smooth long step to a quick plant. Swing both arms through together without jumping.', { ...body, exerciseId: 'penultimate-step' }),
-      exercise('touch', 'Approach Jump', 'Jump', 2, '1', 150, 'Court only. Skip when practice has many jumps. Log touch only if measured. ' + quality,
+      exercise('touch', 'Approach Jump', 'Jump', 3, '2', 150, 'Court only. Skip when practice has many jumps. Log touch only if measured. ' + quality,
         { ...body, jumpContactsPerRep: 1, measurement: 'touch', optionalWork: true }),
-      exercise('court-acceleration', '5 m Acceleration', 'Speed', 2, '5 m', 150, 'Only on a suitable court with clear braking space. Omit indoors at the gym.',
+      exercise('court-acceleration', '5 m Acceleration', 'Speed', 3, '5 m', 150, 'Only on a suitable court with clear braking space. Omit indoors at the gym.',
         { ...body, exerciseId: 'acceleration-sprint-5m', quantityUnit: 'm', prescribedDistanceM: 5, optionalWork: true }),
     ],
   };
-  return [
+  return offerPerformanceWork([
     gym('upper-a', 'Upper A — Spike Power + Strength', 'power', 75, 'upper', 'Fast overhead work followed by controlled strength. After a match, check shoulder recovery before throwing.', [
       exercise('spike', 'Medicine Ball Spike Slam', 'Power', 3, '3', 150, 'Use a light slam ball overhead with both hands on an approved floor. ' + quality),
       exercise('pullup', 'Pull-up', 'Back', 3, '5–8', 150, 'Log added load only. For assistance, swap to Assisted Pull-up and note the assistance separately.', body),
@@ -116,7 +157,7 @@ export function createV10VolleyballMasterPlan(matchWeek = false): PlanDay[] {
         exercise('copenhagen', 'Copenhagen Plank', 'Core', 2, '20 sec', 60, 'Support the top knee on a bench for a shorter lever. Breathe and stop if painful.', { ...side, mode: 'timed', targetRpe: 7 }),
         exercise('pallof', 'Pallof Press', 'Core', 2, '10', 60, 'Use a light cable, resist rotation and exhale as the hands press forward.', { ...side, targetRpe: 7 }),
       ]),
-  ];
+  ]);
 }
 
 export function v10Readiness(day: PlanDay, status?: MasterReadiness): PlanDay {
@@ -134,7 +175,7 @@ function phaseDose(day: PlanDay, week: number | null): PlanDay {
   const guidance = week === 5 ? day.note.replace('Leave 1–2 clean reps in reserve. ', '') : day.note;
   const note = ('Week ' + week + ' · ' + title + '. ' + advice + ' ' + guidance).slice(0, 500);
   if (week !== 5 && week !== 8) return { ...day, note };
-  const exercises = day.exercises.filter(item => week !== 5 || !item.optionalWork).map(item => ({
+  const exercises = day.exercises.filter(item => !item.optionalWork || (week === 8 && item.measurement)).map(item => ({
     ...item, sets: Math.max(1, Math.round(item.sets * 0.6)),
     ...(week === 8 && item.measurement ? { target: '1 rep' } : {}),
     ...(item.targetRir ? { targetRir: week === 5 ? 3 : 2, targetRpe: week === 5 ? 7 : 8 } : {}),
@@ -153,7 +194,7 @@ export function resolveV10Base(base: PlanDay[], settings: MasterProgramSettings,
     game.startTime = match.startTime;
     plan[6] = game;
   }
-  return plan;
+  return offerPerformanceWork(plan);
 }
 
 export function resolveV10Plan(base: PlanDay[], settings: MasterProgramSettings, date: string, week: number | null,

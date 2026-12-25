@@ -1,4 +1,4 @@
-import type { PlanDay } from './workout-customization';
+import type { PlanDay, PlanExercise } from './workout-customization';
 import type { ReadinessEntry } from './performance-data';
 import type { TrainingExposure } from './training-exposure';
 
@@ -17,10 +17,45 @@ export function v10RecoveryAdvice(date: string, plan: PlanDay, reports: readonly
   const sore = report?.soreness === 'high' || report?.energy === 'low' || Object.values(report?.joints ?? {}).includes('sore')
     || recent.some(({ trainingExposure: row }) => [row?.shoulderSoreness, row?.kneeSoreness, row?.achillesSoreness].includes('high'));
   const hard = recent.some(row => row.intensity === 'hard' || (row.trainingExposure?.sessionRpe ?? 0) >= 8);
+  const legSymptoms = recent.some(({ trainingExposure: row }) =>
+    [row?.achillesSoreness, row?.kneeSoreness].some(value => value && value !== 'none'));
   const detail = pain ? 'You reported pain or instability today. Stop the provoking movement and get professional advice if symptoms persist or worsen.'
     : sore ? 'Recent logs flag soreness or low energy. Choose recovery if symptoms continue.'
     : hard ? 'Recent training was logged as hard. Recheck fatigue before adding load or jumps.'
     : sunday ? 'Check recovery after Friday PE and volleyball. Choose rest or mobility if fatigue remains.'
     : 'Check soreness and movement quality. Stop painful work and seek guidance if symptoms worsen.';
-  return { detail, sunday, caution: pain || sore || hard };
+  return { detail, sunday, caution: pain || sore || hard, skipExtras: pain || sore || hard || legSymptoms };
+}
+
+const movements = new Map([
+  ['master-v10-pogo', 'pogo'], ['master-v10-touch', 'approach-jump'],
+  ['master-v10-court-acceleration', 'acceleration-sprint-5m'],
+  ['master-v10-calf-hold', 'standing-calf-isometric'], ['master-v10-split-hold', 'split-squat-isometric'],
+]);
+
+export type V10Selection = Record<string, number>;
+export type V10Option = Pick<PlanExercise, 'key' | 'name' | 'target' | 'perSide'> & { doses: number[]; selected: number };
+
+/** Recheck the resolved prescription on Start. Only the session copy receives these choices. */
+export function selectV10Work(day: PlanDay, selection: V10Selection, ready: boolean, week?: number | null) {
+  const options: V10Option[] = [];
+  if (day.programRevision !== '10' || day.kind !== 'strength') return { plan: day, options };
+  let addedMinutes = 0;
+  let changed = false;
+  const exercises = day.exercises.map(item => {
+    if (!item.exerciseId || movements.get(item.key) !== item.exerciseId) return item;
+    const enabled = ready && !item.preparationOnly && week !== 5 && (week !== 8 || item.measurement === 'touch');
+    const doses = item.exerciseId === 'pogo' && item.sets === 2 ? [1, 2] : [item.sets];
+    const initial = item.optionalWork ? 0 : item.sets;
+    const request = selection[item.key] ?? initial;
+    const selected = enabled && doses.includes(request) ? request : 0;
+    if (enabled) options.push({ key: item.key, name: item.name, target: item.target, perSide: item.perSide, doses, selected });
+    if (initial === selected) return item;
+    changed = true;
+    addedMinutes += (selected - initial) * (item.rest + 30) / 60;
+    return { ...item, optionalWork: selected === 0, sets: selected || item.sets };
+  });
+  if (!changed) return { plan: day, options };
+  const minutes = Math.max(5, day.minutes + Math.round(addedMinutes));
+  return { plan: { ...day, exercises, minutes, durationRange: 'About ' + minutes + ' min' }, options };
 }
