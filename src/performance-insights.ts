@@ -13,6 +13,8 @@ type LoggedSet = LoggedExercise['logs'][number];
 export type ProgressionExercise = Pick<LoggedExercise, 'key' | 'name' | 'group' | 'target' | 'mode'> & Partial<Pick<LoggedExercise, 'measurement' | 'quantityUnit' | 'targetRpe' | 'perSide'>> & { exerciseId?: string; equipmentLabel?: string; preparationOnly?: boolean; sets?: number; targetRir?: number; prescribedDistanceM?: number; loadIncrementKg?: number };
 export interface ProgressionRecommendation {
   kind: 'load' | 'reps' | 'hold' | 'reduce' | 'quality' | 'baseline';
+  stepTooLarge?: boolean;
+  sportHold?: boolean;
   title: string;
   cue: string;
   reason: string;
@@ -102,7 +104,7 @@ export function exerciseIntent(exercise: ProgressionExercise): string {
   const range = repRange(exercise.target);
   return range && range[1] <= 6 ? 'Controlled lowering · strong lift' : 'Controlled reps · full comfortable range';
 }
-function repRange(target: string): [number, number] | null {
+export function repRange(target: string): [number, number] | null {
   if (/sec|min|\bhold\b/i.test(target)) return null;
   const match = target.match(/(\d+)\s*(?:[–—-]\s*(\d+))?/);
   if (!match) return null;
@@ -125,6 +127,8 @@ export function getProgressionRecommendation(exercise: ProgressionExercise, sess
   const latest = history.at(-1)?.exercise;
   const previous = history.at(-2)?.exercise;
   const intent = exerciseIntent(exercise);
+  if (latest?.stoppedForPain) return { intent, kind: 'quality', title: 'Review before loading',
+    cue: 'Stop provoking movements and seek guidance for ongoing symptoms.', reason: 'Previously stopped for pain.' };
   const recorded = latest?.logs.filter(log => log.done && positive(log.reps) && (exercise.mode === 'bodyweight' || positive(log.kg))) ?? [];
   const historyLoad = recorded[0]?.kg;
   const historySummary = recorded.length && recorded.every(log => log.kg === historyLoad) ? {
@@ -175,14 +179,20 @@ export function getProgressionRecommendation(exercise: ProgressionExercise, sess
     reason: decline ? 'Reps fell at the same load. Prioritize recovery and technique.' : 'The last session fell short of the planned range near your limit.',
   };
   if (context.volleyballWithin24Hours && lowerBody(exercise)) return {
-    ...base, previous: previousLabel, kind: 'hold', title: 'Protect volleyball quality', cue: 'Keep your load. Leave 2–3 reps in reserve; skip extra leg sets.',
+    ...base, previous: previousLabel, kind: 'hold', sportHold: true, title: 'Protect volleyball quality', cue: 'Keep your load. Leave 2–3 reps in reserve; skip extra leg sets.',
     kg: best.kg ?? undefined, reps: Math.max(range[0], Math.min(range[1], best.reps!)), reason: 'Volleyball is within 24 hours; avoid chasing lower-body fatigue.',
   };
   const recent = history.slice(-2);
   // Honor an explicitly prescribed fractional reserve. An RPE prescription
   // supplies an equivalent target only; it never invents the athlete's effort.
   const requiredRir = Math.max(1, exercise.targetRir ?? (exercise.targetRpe != null ? 10 - exercise.targetRpe : 2));
-  const fullUpperRange = recent.length === 2 && recent[0].sessionId !== recent[1].sessionId && recent.every(item => item.exercise.logs.length >= (exercise.sets ?? 1) && item.exercise.logs.every(log => log.done && log.kg === best.kg && positive(log.reps) && log.reps >= range[1] && validRir(log.rir) && log.rir >= requiredRir));
+  const fullUpperRange = recent.length === 2 && recent[0].sessionId !== recent[1].sessionId && recent.every(({ exercise: prior }) => {
+    const oldRange = repRange(prior.target);
+    const reserve = Math.max(requiredRir, prior.targetRir ?? (prior.targetRpe != null ? 10 - prior.targetRpe : 0));
+    return oldRange && !prior.stoppedForPain && prior.logs.length >= Math.max(exercise.sets ?? 1, prior.sets ?? 1)
+      && prior.logs.every(log => log.done && !log.formBreak && log.kg === best.kg && positive(log.reps)
+        && log.reps >= Math.max(range[1], oldRange[1]) && validRir(log.rir) && log.rir >= reserve);
+  });
   if (fullUpperRange && exercise.mode === 'weight' && positive(best.kg)) {
     const increment = validLoadIncrement(context.loadIncrementKg) ? context.loadIncrementKg : exerciseLoadIncrement(exercise);
     if (positive(increment)) {
@@ -194,14 +204,14 @@ export function getProgressionRecommendation(exercise: ProgressionExercise, sess
       };
     }
   }
-  const easy = latest!.logs.length >= (exercise.sets ?? 1) && latest!.logs.every(log => log.done && positive(log.reps)
+  const easy = latest!.logs.length >= Math.max(exercise.sets ?? 1, latest!.sets ?? 1) && latest!.logs.every(log => log.done && !log.formBreak && positive(log.reps)
     && log.reps >= range[0] && log.reps <= range[1] && log.kg === best.kg
     && (exercise.mode === 'bodyweight' || positive(log.kg)) && validRir(log.rir) && log.rir >= requiredRir);
   if (easy && best.reps! < range[1]) return {
     ...base, previous: previousLabel, kind: 'reps', title: `${best.kg == null ? '' : `${number(best.kg)} kg × `}${best.reps! + 1} reps`,
     kg: best.kg ?? undefined, reps: best.reps! + 1, cue: 'Keep the load. Try one extra controlled rep.', reason: 'You stayed inside the range with reps in reserve.',
   };
-  return { ...base, previous: previousLabel, kind: 'hold', title: 'Repeat with quality', kg: best.kg ?? undefined, reps: Math.max(range[0], Math.min(range[1], best.reps!)), cue: 'Keep the load and rep range. Leave about 2 reps in reserve.', reason: fullUpperRange ? 'The next available weight step is too large; keep building control.' : 'Build consistent sets before increasing load. Record reps in reserve when useful.' };
+  return { ...base, previous: previousLabel, kind: 'hold', ...(fullUpperRange && exercise.mode === 'weight' ? { stepTooLarge: true } : {}), title: 'Repeat with quality', kg: best.kg ?? undefined, reps: Math.max(range[0], Math.min(range[1], best.reps!)), cue: 'Keep the load and rep range. Leave about 2 reps in reserve.', reason: fullUpperRange ? 'The next available weight step is too large; keep building control.' : 'Build consistent sets before increasing load. Record reps in reserve when useful.' };
 }
 
 export function getWeightSummary(records: readonly ReportNutritionRecord[], today: string, profileWeight?: number): WeightSummary {

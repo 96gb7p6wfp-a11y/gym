@@ -5,7 +5,7 @@ import type { ActivityRecord } from './activities.ts';
 import { isGymTraining } from './training-classification.ts';
 import { shiftReportDate, type ReportSession } from './weekly-report.ts';
 
-export type CoachProgressPeriod = '4w' | '8w' | '12w' | 'all';
+export type CoachProgressPeriod = '2w' | '4w' | '8w' | '12w' | 'all';
 export const coachPeriodLabel = (period: CoachProgressPeriod) => period === 'all' ? 'All time' : parseInt(period, 10) + ' weeks';
 export const coachPeriodStart = (today: string, period: CoachProgressPeriod) => period === 'all' ? '0000-01-01' : shiftReportDate(today, 1 - parseInt(period, 10) * 7);
 const finite = (value: number | null | undefined): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -93,15 +93,16 @@ export interface CoachJumpSeries {
   best: number; change: number | null; conditions: string; setupKnown: boolean; source: 'tests' | 'workout';
 }
 /** Touches, estimates and incompatible standing-reach/condition protocols never share a trend. */
-export function getCoachJumpSeries(sessions: readonly ReportSession[], jumps: readonly JumpEntry[], today: string, period: CoachProgressPeriod): CoachJumpSeries[] {
+export function getCoachJumpSeries(sessions: readonly ReportSession[], jumps: readonly JumpEntry[], today: string, period: CoachProgressPeriod, measurement: JumpEntry['measurement'] = 'height'): CoachJumpSeries[] {
   const groups = new Map<string, { type: JumpEntry['type']; points: CoachJumpSeries['points']; conditions: string; setupKnown: boolean; source: 'tests' | 'workout' }>();
   for (const entry of jumps) {
-    if (entry.measurement !== 'height' || entry.source === 'video-estimate' || !dateValid(entry.date) || entry.date > today || !finite(entry.cm) || entry.cm <= 0) continue;
+    const cm = entry.measurement === measurement ? entry.cm : measurement === 'touch' ? entry.touchCm : undefined;
+    if (entry.source === 'video-estimate' || !dateValid(entry.date) || entry.date > today || !finite(cm) || cm <= 0) continue;
     const key = JSON.stringify([entry.type, entry.standingReachCm ?? null, clean(entry.conditions)]);
     const series = groups.get(key) ?? { type: entry.type, points: [], conditions: entry.conditions?.trim() ?? '', setupKnown: entry.standingReachCm != null && Boolean(entry.conditions?.trim()), source: 'tests' as const };
-    series.points.push({ date: entry.date, cm: entry.cm, id: entry.id }); groups.set(key, series);
+    series.points.push({ date: entry.date, cm, id: entry.id }); groups.set(key, series);
   }
-  for (const series of getJumpSummaries(sessions, [], today).filter(item => item.measurement === 'height')) {
+  for (const series of getJumpSummaries(sessions, [], today).filter(item => item.measurement === measurement)) {
     groups.set(`workout:${series.type}`, { type: series.type, points: series.points, conditions: '', setupKnown: false, source: 'workout' });
   }
   return [...groups].map(([key, group]) => {

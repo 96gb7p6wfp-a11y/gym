@@ -15,6 +15,7 @@ import { findTrainingPair } from './training-flow';
 import { ReactionCue } from './ReactionCue';
 import { LoadStepControl } from './LoadStepControl';
 import { adjustedWorkoutLoad, exerciseLoadIncrement, plannedRepetitions } from './workout-input-steps';
+import { SetCoach, type PainAction } from './SetCoach';
 import { ProgressionCue } from './ProgressionCue';
 import type { ProgressionContext } from './performance-insights';
 import { useExerciseProgression } from './useExerciseProgression';
@@ -22,6 +23,7 @@ import type { ReportSession } from './weekly-report';
 import './quick-workout-log.css';
 
 interface QuickWorkoutLogProps {
+  onPain?: PainAction;
   sessionId: string;
   exercises: FocusedExercise[];
   previous: (exercise: FocusedExercise, index: number) => PreviousPerformance | null;
@@ -207,6 +209,8 @@ function QuickExercise(props: QuickWorkoutLogProps & { exercise: FocusedExercise
   const recommendation = useExerciseProgression(exercise, props.sessions,
     props.date ?? new Date().toISOString().slice(0, 10), props.context);
 
+  const active = exercise.logs.findIndex(log => !log.done);
+  const coached = !props.editing && !!exercise.logs[0]?.coach;
   function toggleLoad() {
     if (loadOpen && invalidLoads.current.size) {
       toast.error('Correct the invalid added weight before hiding it.'); return;
@@ -221,10 +225,13 @@ function QuickExercise(props: QuickWorkoutLogProps & { exercise: FocusedExercise
         <span aria-label="Sets completed">{exercise.logs.filter(set => set.done).length} / {exercise.logs.length}</span>
       </div>
       <p>{exercise.target}{exercise.perSide ? ' per side' : ''}</p>
-      {exercise.key.startsWith('master-v10-') && exercise.cue && ['Speed', 'Power', 'Technique', 'Jump'].includes(exercise.group) &&
+      {!coached && exercise.key.startsWith('master-v10-') && exercise.cue && ['Speed', 'Power', 'Technique', 'Jump'].includes(exercise.group) &&
           <p className="small-note">{exercise.cue}</p>}
       {exercise.equipmentLabel && <p className="quick-exercise__equipment">{exercise.equipmentLabel}</p>}
     </header>
+    {coached && (active >= 0 || exercise.stoppedForPain) &&
+      <SetCoach exercise={exercise} index={Math.max(0, active)} prior={previous(exercise, exercise.logs[active]?.originalSetIndex ?? active)} onPain={props.onPain} />}
+    {!(coached && (exercise.stoppedForPain || exercise.painReview)) && <>
     <div className={`quick-log-head${singleQuantity ? ' quick-log-head--single' : ''}`} aria-hidden="true">
       <span>Set</span><span>Previous</span>
       {kind === 'measurement' ? <span>{exercise.measurement === 'touch' ? 'Touch' : exercise.measurement === 'height' ? 'Height' : 'Distance'}<small>cm</small></span>
@@ -249,7 +256,7 @@ function QuickExercise(props: QuickWorkoutLogProps & { exercise: FocusedExercise
         onChange={event => { onSelect(exercise.key, log.id); onSet(exercise.key, log.id, { rir: numberInput(event.target.value, 10) }); }} /></label>)}
       {!athleteMode && <p>Primer: A short preparation session before a demanding activity. Complex Pair: Two linked exercises performed in a prescribed sequence.</p>}
       {exercise.exerciseId === 'split-step-reaction' && <ReactionCue key={exercise.key} />}
-      {!props.editing && ['load', 'reps', 'hold', 'reduce'].includes(recommendation.kind) && <ProgressionCue recommendation={recommendation}
+      {!coached && !props.editing && ['load', 'reps', 'hold', 'reduce'].includes(recommendation.kind) && <ProgressionCue recommendation={recommendation}
         onApply={['load', 'reps'].includes(recommendation.kind) ? () => {
           const target = exercise.logs.find(log => !log.done);
           if (!target) return;
@@ -261,7 +268,7 @@ function QuickExercise(props: QuickWorkoutLogProps & { exercise: FocusedExercise
           onSelect(exercise.key, target.id);
           onSet(exercise.key, target.id, { ...(recommendation.kg !== undefined ? { kg: recommendation.kg } : {}), ...(recommendation.reps !== undefined ? { reps: recommendation.reps } : {}) });
         } : undefined} />}
-    </details>
+    </details></>}
   </section>;
 }
 

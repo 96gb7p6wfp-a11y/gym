@@ -89,6 +89,17 @@ export class PreviousPerformanceIndex {
     }
   }
 
+  // Unfinished sessions cannot clear a stop. A later pain-free, completed
+  // exposure on this setup can establish a fresh baseline.
+  needsReview(exercise: HistoryTarget, date: string, excludedSessionId = ''): boolean {
+    for (const entry of this.byIdentity.get(exercisePerformanceIdentity(exercise)) ?? []) {
+      if (entry.session.id === excludedSessionId || entry.session.date > date) continue;
+      if (entry.exercises.some(item => item.stoppedForPain)) return true;
+      if (entry.exercises.some(item => item.logs.some(log => eligibleSet(exercise, log)))) return false;
+    }
+    return false;
+  }
+
   find(exercise: HistoryTarget, date: string, excludedSessionId = '', setIndex?: number): PreviousPerformance | null {
     if (exercise.preparationOnly || (setIndex != null && (!Number.isInteger(setIndex) || setIndex < 0))) return null;
     const identity = exercisePerformanceIdentity(exercise);
@@ -100,7 +111,7 @@ export class PreviousPerformanceIndex {
       const matched = entry.exercises.find(candidate => candidate.key === exercise.key)
         ?? (entry.exercises.length === 1 ? entry.exercises[0] : null);
       // An ambiguous instance cannot supply a safe comparison.
-      if (!matched) break;
+      if (!matched || matched.stoppedForPain) break;
       // Look up the original ordinal before checking completion. An exercise
       // swap can trim unfinished rows and leave a non-contiguous set list.
       const log = setIndex == null ? matched.logs.find(row => eligibleSet(exercise, row))

@@ -108,7 +108,7 @@ export function getCoachPhase(settings: MasterProgramSettings, date: string): {
   CoachDateSchema.parse(date);
   if (settings.revision === '10') {
     const week = Math.floor((Date.parse(date) - Date.parse(settings.startDate)) / 604800000) + 1;
-    return { phase: week === 5 ? 'deload' : week === 8 ? 'evaluation' : 'normal', source: 'v10' };
+    return { phase: week === (settings.eliteV12 ? 4 : 5) ? 'deload' : week === 8 ? 'evaluation' : 'normal', source: 'v10' };
   }
   const selected = [...(settings.trainingPhases ?? [])].reverse().find(row => row.startDate <= date && date <= row.endDate);
   if (selected) return { ...selected, source: 'explicit' };

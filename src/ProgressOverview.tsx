@@ -4,6 +4,7 @@ import type { ActivityRecord } from './activities';
 import type { PerformanceData } from './performance-data';
 import { getApproachAdvantage, getPerformanceSummary, type StrengthChange } from './performance-insights';
 import { coachJumpSummary, coachPeriodLabel, coachPeriodStart, getCoachConsistency, getCoachJumpSeries, getCoachStrengthTrends, primaryCoachJump, type CoachProgressPeriod } from './coach-progress';
+import { compareTraining } from './training-comparison';
 import { getProgressTakeaway } from './coaching-summary';
 import { getTrendCoordinates } from './progress-chart';
 import { currentReportDate, shiftReportDate, type ReportNutritionRecord, type ReportPlanDay, type ReportSession } from './weekly-report';
@@ -38,10 +39,14 @@ const shortDate = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateSt
 const capitalized = (value: string) => `${value[0].toUpperCase()}${value.slice(1)}`;
 
 export function ProgressOverview({ volleyballBlock = false, sessions, activities, plan, bodyWeight, nutritionRecords, performance, today = currentReportDate(), athleteMode = true, onViewJourney, onViewStrength, onViewPerformance, onViewHistory, onViewWeek, onStartStrength, strengthActionLabel = 'Start a strength workout', initialMetric, onMetricChange, onLogWeight, onLogJump }: ProgressOverviewProps) {
-  const summary = getPerformanceSummary({ sessions, activities, plan, bodyWeight: bodyWeight ?? undefined, nutritionRecords, performance, today });
+  const summary = useMemo(() => getPerformanceSummary({ sessions, activities, plan, bodyWeight: bodyWeight ?? undefined, nutritionRecords, performance, today }),
+    [sessions, activities, plan, bodyWeight, nutritionRecords, performance, today]);
   const [period, setPeriod] = useState<CoachProgressPeriod>(volleyballBlock ? '8w' : '4w');
-  const periods: CoachProgressPeriod[] = volleyballBlock ? ['4w', '8w', '12w', 'all'] : ['4w', '12w', 'all'];
-  const approachTouch = summary.jumps.find(item => item.type === 'approach' && item.measurement === 'touch')?.points.at(-1);
+  const periods: CoachProgressPeriod[] = volleyballBlock ? ['2w', '4w', '8w', '12w', 'all'] : ['4w', '12w', 'all'];
+  const touchSeries = useMemo(() => volleyballBlock
+    ? primaryCoachJump(getCoachJumpSeries(sessions, performance?.jumps ?? [], today, period, 'touch'), 'approach') : undefined,
+    [volleyballBlock, sessions, performance?.jumps, today, period]);
+  const approachTouch = touchSeries?.latest;
   const [selectedLift, setSelectedLift] = useState<string | null>(null);
   const [jumpType, setJumpType] = useState<'approach' | 'standing' | null>(null);
   const [jumpSetup, setJumpSetup] = useState<string | null>(null);
@@ -53,6 +58,10 @@ export function ProgressOverview({ volleyballBlock = false, sessions, activities
   const activeJumpType = jumpType ?? (jumpSeries.some(item => item.type === 'approach') ? 'approach' : jumpSeries.some(item => item.type === 'standing') ? 'standing' : 'approach');
   const activeJump = jumpSeries.find(item => item.key === jumpSetup && item.type === activeJumpType)
     ?? primaryCoachJump(jumpSeries, activeJumpType);
+  const comparisonWindows = useMemo(() => volleyballBlock && period !== 'all' ? compareTraining({
+    sessions, activities, performance, today, summary, period, touch: touchSeries, liftId: selectedStrength?.id,
+    heights: activeJump ? [activeJump, ...jumpSeries.filter(item => item !== activeJump)] : jumpSeries,
+  }) : null, [volleyballBlock, period, sessions, activities, performance, today, summary, selectedStrength, activeJump, jumpSeries, touchSeries]);
   const safeJumps = (['approach', 'standing', 'block'] as const).flatMap(type => {
     const series = primaryCoachJump(jumpSeries, type); return series ? [coachJumpSummary(series)] : [];
   });
@@ -120,7 +129,7 @@ export function ProgressOverview({ volleyballBlock = false, sessions, activities
     </div>
       {onViewHistory && <button className="icon-button" aria-label="View history" title="View history" type="button" onClick={onViewHistory}><History size={21} aria-hidden="true" /></button>}
     </div>
-    {(value !== null || metric === 'strength' && historicalStrengthAvailable) && <div className="progress-period-selector" role="group" aria-label="Chart period">{periods.map(item => <button type="button" key={item} aria-pressed={period === item} onClick={() => setPeriod(item)}>{coachPeriodLabel(item)}</button>)}</div>}
+    {(volleyballBlock || value !== null || metric === 'strength' && historicalStrengthAvailable) && <div className="progress-period-selector" role="group" aria-label="Chart period">{periods.map(item => <button type="button" key={item} aria-pressed={period === item} onClick={() => setPeriod(item)}>{coachPeriodLabel(item)}</button>)}</div>}
     {metric === 'strength' && strengthTrends.length > 0 && <label className="progress-lift-select">Exercise<select aria-label="Strength exercise" value={selectedStrength?.id} onChange={event => setSelectedLift(event.target.value)}>{strengthTrends.map(item => <option value={item.id} key={item.id}>{item.name}{item.equipmentLabel ? ` · ${item.equipmentLabel}` : ''}</option>)}</select></label>}
     {metric === 'jump' && jumpSeries.length > 0 && <div className="progress-jump-selector" role="group" aria-label="Jump test type">{(['approach', 'standing'] as const).map(item => <button type="button" aria-pressed={activeJumpType === item} key={item} onClick={() => { setJumpType(item); setJumpSetup(null); }}>{capitalized(item)} vertical</button>)}</div>}
     {metric === 'jump' && jumpSeries.filter(item => item.type === activeJumpType).length > 1 && <label className="progress-lift-select">Test setup<select aria-label="Jump test setup" value={activeJump?.key} onChange={event => setJumpSetup(event.target.value)}>{jumpSeries.filter(item => item.type === activeJumpType).map((item, index) => <option key={item.key} value={item.key}>{item.conditions || (item.source === 'workout' ? 'Workout measurements' : 'Setup not recorded')} · {shortDate(item.latest.date)} · {index + 1}</option>)}</select></label>}
@@ -192,6 +201,7 @@ export function ProgressOverview({ volleyballBlock = false, sessions, activities
       <button type="button" className="progress-advantage-row" onClick={viewDetails} disabled={!viewDetails}><span><strong>Approach Advantage</strong><small>{advantage ? `${shortDate(advantage.date)} · matched test setup` : 'Pair standing + approach heights in one test'}</small></span><b>{advantage ? `${signed(advantage.advantageCm)} cm` : '—'}</b><ChevronRight size={16} aria-hidden="true" /></button>
       {primaryCoachJump(jumpSeries, 'approach')?.latest.date && primaryCoachJump(jumpSeries, 'approach')!.latest.date < shiftReportDate(today, -14) && <p className="progress-fresh-test">Your last approach test was {shortDate(primaryCoachJump(jumpSeries, 'approach')!.latest.date)}. Record a fresh test when practical; missing tests do not establish improvement or decline.</p>}
     </section>}
+    {comparisonWindows && <TrainingComparison windows={comparisonWindows} lift={selectedStrength?.name} machine={selectedStrength?.equipmentLabel} />}
     <div className="progress-supporting-metrics" aria-label="Other progress">
       {otherMetrics.filter(item => item.metric !== metric && availableMetrics.includes(item.metric) && (!athleteMode || item.metric !== 'jump')).map(item => <button key={item.metric} type="button"
         className="progress-supporting-row" aria-label={`View ${item.title.toLowerCase()} progress`} onClick={() => selectMetric(item.metric)}>
@@ -213,5 +223,38 @@ export function ProgressOverview({ volleyballBlock = false, sessions, activities
     </div>
     </div>
     </div>
+  </section>;
+}
+
+type Windows = ReturnType<typeof compareTraining>;
+type Measure = Exclude<keyof Windows[number], 'from' | 'through'>;
+function TrainingComparison({ windows, lift, machine }: { windows: Windows; lift?: string; machine?: string }) {
+  const rows: [Measure, string][] = [
+    ['standing', 'Standing vertical · cm'], ['approach', 'Approach vertical · cm'], ['touch', 'Approach touch · cm'],
+    ['estimatedMax', 'Est. 1RM · kg'], ['weight', 'Avg. body weight · kg'],
+    ['gymSets', 'Gym sets'], ['volume', 'Volume · kg × reps'], ['gymContacts', 'Gym jump contacts'],
+    ['minutes', 'Volleyball · min'], ['load', 'Est. load · min × RPE'],
+    ['recorded', 'Volleyball jumps'], ['estimated', 'Est. volleyball jumps'],
+    ['fatigue', 'Fatigue days'], ['pain', 'Pain reports · days'], ['records', 'Load or rep PRs'],
+  ];
+  const visible = rows.filter(([key]) => windows.some(row => row[key] != null));
+  if (!visible.length) return null;
+  return <section className="training-comparison" aria-label="Training comparison">
+    <h3>Training comparison</h3>
+    <p>{windows.map(row => shortDate(row.from) + ' – ' + shortDate(row.through)).join('  ·  ')}</p>
+    <table><thead><tr><th scope="col">Metric</th><th scope="col">Earlier</th><th scope="col">Recent</th></tr></thead>
+      <tbody>{visible.map(([key, label]) => <tr key={key}>
+        <th scope="row">{label}{key === 'estimatedMax' && <small>{[lift, machine].filter(Boolean).join(' · ')}</small>}</th>
+        {windows.map(row => <td key={row.from}>{row[key] == null ? '—' : key === 'fatigue'
+          ? row.fatigue + ' / ' + row.checkIns : number(row[key])}</td>)}
+      </tr>)}</tbody>
+    </table>
+    <p>Logged data only. A dash means insufficient records.</p>
+    <details><summary>How to read this</summary>
+      <p>Jump bests use one test setup per row and exclude video estimates. Touch is the absolute height reached. Body weight averages require three weigh-in days spanning at least four days.</p>
+      <p>Estimated 1RM uses the best 2–10 rep set on the selected lift. Effort can vary. Volume uses logged strength loads. PRs count new load and rep records still held.</p>
+      <p>Volleyball load uses duration × reported effort for each session. Missing duration or effort leaves the total blank. Jump counts include only entries with a recorded source.</p>
+      <p>Fatigue days count check-ins flagging low energy, poor sleep, stress or soreness. Pain days count reports and movements stopped for pain.</p>
+    </details>
   </section>;
 }

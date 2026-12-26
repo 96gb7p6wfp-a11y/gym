@@ -24,11 +24,12 @@ function normalizeMatch(match: SundayMatch): SundayMatch {
 }
 
 /** Edits one actual Sunday, never an eight-week index or completed activity. */
-export function SundayMatchSchedule({ lowerOnSunday, date, match, disabled = false, readOnlyReason, onSave }: {
+export function SundayMatchSchedule({ elite, lowerOnSunday, date, match, disabled = false, readOnlyReason, onSave }: {
   date: string;
   match?: SundayMatch;
   disabled?: boolean;
   lowerOnSunday?: boolean;
+  elite?: boolean;
   readOnlyReason?: string;
   onSave: (match: SundayMatch) => Promise<boolean>;
 }) {
@@ -70,7 +71,7 @@ export function SundayMatchSchedule({ lowerOnSunday, date, match, disabled = fal
         <span>{draft.scheduled ? 'On' : 'Off'}</span><span className="sunday-match__track" aria-hidden="true"><span>{draft.scheduled && <Check size={12} strokeWidth={3} />}</span></span>
       </button>
     </div>
-    <p className="sunday-match__effect">{lowerOnSunday
+    <p className="sunday-match__effect">{elite ? 'Saturday stays easy. A scheduled Sunday match removes the full-body Monday option for this week.' : lowerOnSunday
       ? draft.scheduled ? 'The match replaces Lower B. Saturday stays easy.' : 'Sunday Lower B only if recovered. Saturday stays easy.'
       : draft.scheduled ? 'Saturday becomes a short primer or rest. No heavy Lower B is added.' : 'Saturday keeps full Lower B as its reference. Sunday remains recovery.'}</p>
     {draft.scheduled && <details className="sunday-match__details"><summary>Match details (optional)<ChevronRight size={16} aria-hidden="true" /></summary>
