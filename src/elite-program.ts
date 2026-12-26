@@ -74,7 +74,7 @@ export function eliteWeek(base: PlanDay[]): PlanDay[] {
   return [monday, practice, wednesday, thursday, friday, easy, sunday.kind === 'sport' ? {
     ...sunday, note: 'Match day. Record actual minutes, exertion and any known jump contacts. Leave gym work out.',
   } : {
-    ...easy, programSessionId: 'v12-sunday-rest', name: 'Match-free recovery', cooldown: stabilityRoutine(),
+    ...easy, programSessionId: 'v12-sunday-rest', name: 'Sunday recovery', cooldown: stabilityRoutine(),
   }];
 }
 

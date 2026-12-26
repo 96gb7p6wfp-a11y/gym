@@ -54,6 +54,9 @@ test('small phone preview selects V12 then restores the previous block and histo
   await expect.poll(async () => (await read(page)).profile.masterProgram.eliteV12).toBe(true);
   await expect(switchPlan).toHaveCount(0);
   await expect(page.getByLabel('Active training plan')).toContainText('Plan · V12');
+  const week = page.getByRole('region',{name:'Weekly training schedule'});
+  await expect(week).toContainText('Sunday recovery');
+  await expect(week).not.toContainText('Match · time not set');
   expect((await read(page)).sessions).toEqual(before.sessions);
   await page.locator('summary').filter({ hasText:'Programme & customization' }).click();
   await button(page,'Restore previous program').click();
