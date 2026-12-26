@@ -2659,7 +2659,10 @@ function GymApp({
             onNutritionProfileChange={saveNutritionProfile} volleyballSchedule={volleyballSchedule} initialAction={nutritionAction} onActionHandled={() => setNutritionAction(null)} onWeightEntryClose={progressReturn?.kind === `nutrition` ? returnToProgress : undefined} onOpenRoutine={(date) => { setRoutineDate(date); setMoreView(`routine`); }} />}
           {moreView === `plan` && <>
           {loaded && <TrainingPlanStatus profile={profile} today={today} selectedDate={selectedDate} />}
-          {!elite && loaded && !loadError && <button type="button" className="program-review-row" onClick={() => setV10Review({ version: profileVersionRef.current, date: today, elite: true })}><span>Elite Athletic · 8 weeks</span><strong>Preview V12<ChevronRight size={17} /></strong></button>}
+          {!elite && loaded && !loadError && <button type="button" className="btn full primary" disabled={profileSaving}
+            onClick={() => setV10Review({ version: profileVersionRef.current, date: today, elite: true })}>
+            Switch to V12 Elite Athletic<ChevronRight size={17} aria-hidden="true" />
+          </button>}
           {!adaptivePlan && loaded && !loadError && <button type="button" className="program-review-row" onClick={() => setV10Review({ version: profileVersionRef.current, date: today, adaptive: true })}><span>Adaptive coaching</span><strong>Preview V11<ChevronRight size={17} /></strong></button>}
           {!v10 && loaded && !loadError && <button type="button" className="program-review-row" onClick={reviewV10}><span>V10 Volleyball Athlete Programme</span><strong>Preview V10<ChevronRight size={17} /></strong></button>}
           {programOffer && <button type="button" className="program-review-row" onClick={reviewProgram}><span>{programOffer}</span><strong>Review plan<ChevronRight size={17} aria-hidden="true" /></strong></button>}
