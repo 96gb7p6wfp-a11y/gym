@@ -1,3 +1,4 @@
+import { dayChange, nearMatch } from './athlete-calendar.ts';
 import { eliteDose, eliteWeek } from './elite-program.ts';
 import { findLibraryExercise } from './exercise-library.ts';
 import { getCalendarMatch, getCoachReadinessStatus, sundayForDate } from './coach-schedule.ts';
@@ -245,13 +246,25 @@ export function resolveV10Plan(base: PlanDay[], settings: MasterProgramSettings,
   const sunday = Date.parse(sundayForDate(date));
   const dayKey = (index: number) => new Date(sunday + (index - 6) * 86400000).toISOString().slice(0, 10);
   return resolveV10Base(base, settings, date, weekend).map((day, index) => {
-    const readiness = getCoachReadinessStatus(settings, dayKey(index));
+    const calendar = settings.eliteV12 ? settings.athleteCalendar : undefined;
+    const key = dayKey(index);
+    const change = dayChange(calendar, key);
+    if (change?.kind === 'match') {
+      return { ...createV10VolleyballMasterPlan(true)[6], startTime: change.startTime };
+    }
+    if ((change?.kind === 'cancelled' && day.kind === 'sport' && index !== 6) ||
+        (change?.kind === 'missed' && day.kind === 'strength')) {
+      return { ...v10Recovery(), note: 'Rest or move comfortably. Continue with the next planned session. No catch-up sets.' };
+    }
+    const protect = nearMatch(calendar, key);
+    const reported = getCoachReadinessStatus(settings, key);
+    const readiness = protect && reported !== 'red' ? 'yellow' : reported;
     const postMatch = index === 0 && getCalendarMatch(settings, dayKey(-1)).scheduled && !readiness;
     const resolve = (workout: PlanDay) => {
-      const current = original ? workout : v10Readiness(settings.eliteV12 ? eliteDose(workout, week) : phaseDose(workout, week), postMatch ? 'yellow' : readiness);
+      const current = original && !protect ? workout : v10Readiness(settings.eliteV12 ? eliteDose(workout, week) : phaseDose(workout, week), postMatch ? 'yellow' : readiness);
       if (postMatch && !original) current.note = 'Sunday match scheduled. Check recovery before heavy work.';
       return applyV9Clearance(current, settings.clearance);
     };
-    return { ...resolve(day), ...(day.extraSession ? { extraSession: resolve(day.extraSession) } : {}) };
+    return { ...resolve(day), ...(protect ? { extraSession: undefined } : day.extraSession ? { extraSession: resolve(day.extraSession) } : {}) };
   });
 }

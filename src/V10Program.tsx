@@ -64,7 +64,7 @@ export function V10ProgramUpgrade({ elite = false, adaptive = false, profile, to
   }
   return <Dialog open onOpenChange={(open: boolean) => { if (!open && !busy) onClose(); }}>
     <DialogContent className="app-dialog v9-upgrade-sheet">
-      <DialogHeader className=""><DialogTitle className="">{elite ? 'V12 Elite Athletic' : adaptive ? 'V11 Adaptive Coaching' : 'V10 Volleyball Athlete Programme'}</DialogTitle>
+      <DialogHeader className=""><DialogTitle className="">{elite ? 'Volleyball strength & jump' : adaptive ? 'V11 Adaptive Coaching' : 'V10 Volleyball Athlete Programme'}</DialogTitle>
         <DialogDescription className="">Review the full week before switching. {elite ? 'Three gym days for jump height, strength and muscle. Week one begins ' + startDate : adaptive && profile.masterProgram?.revision === '10' ? 'Your current block continues. Changes apply from' : 'Week 1 starts this week and changes apply from'}{!elite && ' ' + today}.</DialogDescription></DialogHeader>
       {elite && <>
         <div className="calendar-fields">
@@ -92,7 +92,7 @@ export function V10ProgramUpgrade({ elite = false, adaptive = false, profile, to
       <Progression adaptive={adaptive} elite={elite} />
       <p>Your current programme, weekly edits and {drafts} upcoming custom date edits will be saved for restore. The new plan uses its own prescriptions. Active workouts, history, measurements and meals stay unchanged.</p>
       {error && <p role="alert">{error}</p>}
-      <button type="button" className="btn full" disabled={busy || disabled || !!invalid} onClick={apply}>Apply {elite ? 'V12' : adaptive ? 'V11' : 'V10'} programme</button>
+      <button type="button" className="btn full" disabled={busy || disabled || !!invalid} onClick={apply}>Apply {elite ? 'volleyball' : adaptive ? 'V11' : 'V10'} programme</button>
       <button type="button" className="btn secondary full" disabled={busy} onClick={onClose}>Keep current programme</button>
     </DialogContent>
   </Dialog>;
@@ -103,7 +103,7 @@ export function V10Settings({ elite = false, adaptive = false, onRestore, onCale
 }) {
   const [open, setOpen] = useState(false);
   return <section className="master-program v9-upgrade-sheet">
-    <h3>{elite ? 'V12 Elite Athletic' : adaptive ? 'V11 Adaptive Coaching' : 'V10 Volleyball Athlete Programme'}</h3>
+    <h3>{elite ? 'Volleyball strength & jump' : adaptive ? 'V11 Adaptive Coaching' : 'V10 Volleyball Athlete Programme'}</h3>
     <Progression adaptive={adaptive} elite={elite} />
     <button className="text-button" type="button" onClick={onCalendar}>Sunday match schedule</button>
     {onRestore && <button className="text-button" type="button" disabled={disabled} onClick={() => setOpen(true)}>Restore previous program</button>}

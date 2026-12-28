@@ -44,7 +44,10 @@ export function SetActions({ exercise, log, onAddSet, onRampChange, onSkipSet }:
         </div>
       </details>}
     {log && !log.done && !log.skipped && onSkipSet && <button type="button" onClick={() => onSkipSet(exercise, log)}>Skip set {exercise.logs.indexOf(log) + 1}</button>}
-    {onSkipSet && skipped.map(row => <button key={row.id} type="button" onClick={() => onSkipSet(exercise, row)}>Restore set {exercise.logs.indexOf(row) + 1}</button>)}
+
     {onAddSet && <button type="button" onClick={() => onAddSet(exercise.key)} disabled={exercise.logs.length >= 30}>+ Add set</button>}
+    {onSkipSet && skipped.length > 0 && <div className="skipped-rows">{skipped.map(row =>
+      <button key={row.id} type="button" onClick={() => onSkipSet(exercise, row)}>Restore set {exercise.logs.indexOf(row) + 1}</button>
+    )}</div>}
   </div>;
 }

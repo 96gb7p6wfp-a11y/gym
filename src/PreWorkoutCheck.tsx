@@ -26,6 +26,9 @@ function delta(before: string, after: string) {
   const clean = (line: string) => line.split(' · ').filter(item => item !== 'planned 0 kg' && !(item.startsWith('RPE ') && line.includes('RIR ')));
   const [a, b] = [clean(before), clean(after)];
   const changes = b.filter(value => !a.includes(value));
+  const previousRest = a.find(v => /rest/i.test(v));
+  const rest = changes.findIndex(v => /rest/i.test(v));
+  if (previousRest && rest >= 0) changes[rest] = previousRest + ' → ' + changes[rest];
   return changes.join(' · ') || b.join(' · ');
 }
 
@@ -74,12 +77,18 @@ export function PreWorkoutCheck({ strength, defaultMinutes = 0, schoolDay = fals
   const recovery = plan?.kind === 'recovery';
   const action = resting ? 'Confirm rest day' : warmedUp === false ? recovery ? 'Recovery preparation' : 'Quick warm-up'
     : recovery ? 'Start recovery' : decision === 'lighter' ? 'Start lighter workout' : 'Start workout';
-  async function continueTraining() {
+  const fastStart = strength && !adaptive && !adaptiveDefault && !pain && !guidanceLimited &&
+    !recoveryAdvice?.caution && !recoveryAdvice?.skipExtras && !recoveryAdvice?.sunday && !flags.length &&
+    fit === null && decision === null && warmedUp === null;
+  async function continueTraining(shortcut = false) {
     if (pain) { onOpenChange(false); return; }
-    if (locked || pending.current || fit === null || decision === null || (!resting && warmedUp === null)) return;
+    if (locked || pending.current) return;
+    const choice = shortcut && fastStart ? { fit: true, decision: 'scheduled' as const, warmedUp: true }
+      : fit !== null && decision && (resting || warmedUp !== null) ? { fit, decision, warmedUp: warmedUp === true } : null;
+    if (!choice) return;
     pending.current = true; setBusy(true); setError('');
     try {
-      if (!(await onContinue({ fit, decision, warmedUp: warmedUp === true, selection, flags, adaptive }))) {
+      if (!(await onContinue({ ...choice, selection, flags, adaptive }))) {
         setError('Could not start safely. Your saved workouts stay unchanged. Please try again.');
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not start. Please try again.'); }
@@ -90,6 +99,7 @@ export function PreWorkoutCheck({ strength, defaultMinutes = 0, schoolDay = fals
       <DialogHeader className=""><StepTrack steps={resting ? 1 : 2} current={Number(fit !== null && decision !== null) + Number(!resting && warmedUp !== null)} /><DialogTitle className="">Ready to Train?</DialogTitle><DialogDescription className="">{name}</DialogDescription></DialogHeader>
       <p className="pre-workout__date">{new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}</p>
       {recoveryAdvice && (adaptive || recoveryAdvice.pain || recoveryAdvice.sunday || recoveryAdvice.caution) && <p className="pre-workout__note" role={recoveryAdvice.caution ? 'status' : undefined}>{recoveryAdvice.detail}</p>}
+      {fastStart && <button className="btn full" type="button" disabled={locked} onClick={() => void continueTraining(true)}>Fit and warmed up · Start</button>}
       {strength && !adaptiveDefault && <label className="coach-enable"><input type="checkbox" checked={adaptive} disabled={locked}
         onChange={event => { setAdaptive(event.target.checked); setFlags([]); setFit(null); setDecision(null); }} />Adaptive coaching for this workout</label>}
       {strength && adaptive && <fieldset className="pre-workout__question coach-readiness"><legend>Anything affecting training?</legend>

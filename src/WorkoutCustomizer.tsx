@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { useEffect, lazy, Suspense, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowRight, ChevronRight, Dumbbell, Ellipsis, Plus, RefreshCw, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './components/ui';
 import { findLibraryExercise, toPlanExercise, type LibraryExercise } from './exercise-library';
@@ -11,6 +11,8 @@ import './workout-customizer.css';
 interface Props {
   availableEquipment?: readonly string[];
   session: EditableSession;
+  directSwap?: string | null;
+  onSwapHandled?: (key: null) => void;
   selectedKey: string | null;
   onSelectedKeyChange: (key: string | null) => void;
   onChange: (session: EditableSession) => Promise<void> | void;
@@ -24,8 +26,15 @@ type LibraryAction = { kind: 'add' | 'replace' | 'alternative'; key?: string };
 const ExerciseLibrarySheet = lazy(() => import('./ExerciseLibrarySheet').then(module => ({ default: module.ExerciseLibrarySheet })));
 
 /** Session tools change a snapshot; saving a template is always explicit. */
-export function WorkoutCustomizer({ availableEquipment, session, selectedKey, onSelectedKeyChange, onChange, onSaveAs, readiness, onReadiness, disabled = false }: Props) {
+export function WorkoutCustomizer({ directSwap, onSwapHandled, availableEquipment, session, selectedKey, onSelectedKeyChange, onChange, onSaveAs, readiness, onReadiness, disabled = false }: Props) {
   const [library, setLibrary] = useState<LibraryAction | null>(null);
+  useEffect(() => {
+    if (!directSwap || disabled) return;
+    if (session.exercises.some(row => row.key === directSwap)) {
+      setLibrary({ kind: 'replace', key: directSwap });
+    }
+    onSwapHandled?.(null);
+  }, [directSwap, disabled, session.exercises, onSwapHandled]);
   const [view, setView] = useState<'menu' | 'move' | 'effort' | 'remove'>('menu');
   const [sessionOpen, setSessionOpen] = useState(false);
   const [busy, setBusy] = useState(false);

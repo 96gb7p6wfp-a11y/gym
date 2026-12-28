@@ -479,6 +479,12 @@ const equipmentGroups: Record<string, string> = {
   Bodyweight: 'bodyweight', Machine: 'machines', Cable: 'machines', 'Smith machine': 'machines',
   Dumbbell: 'dumbbells', Barbell: 'barbell', Rack: 'barbell', Band: 'bands',
 };
+export function needsMachineLabel(exercise: ExerciseReference & { equipmentLabel?: string }) {
+  if (exercise.equipmentLabel?.trim()) return false;
+  return !!findLibraryExercise(exercise)?.equipment.some(tool => equipmentGroups[tool] === 'machines') ||
+    /machine|cable|leg press/i.test(exercise.name ?? '');
+}
+
 /** False also covers unconfirmed specialist equipment. Never infer that the user owns it. */
 export function matchesGym(item: LibraryExercise, available?: readonly string[]) {
   if (!available?.length) return true;

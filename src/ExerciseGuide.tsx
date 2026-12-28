@@ -89,7 +89,7 @@ export function ExerciseGuideBody({ exercise }: { exercise: GuideExercise }) {
       {guide.isAmbiguous && <p className="exercise-guide__variant-note">Legacy exercise choice · choose an exact variation for future entries. Your saved records stay unchanged.</p>}
       <ExerciseMedia exercise={{ name: exercise.name }} />
       <section className="exercise-guide__equipment"><h3>Equipment</h3><p>{guide.instructions.equipment}</p></section>
-      {(guide.diagram === 'leg-press' || guide.diagram === 'hip-thrust') && <ExerciseTechniqueDiagram variant={guide.diagram} />}
+      {(guide.diagram && ['leg-press','hip-thrust','machine-press','db-bench','pulldown'].includes(guide.diagram)) && <ExerciseTechniqueDiagram variant={guide.diagram} />}
       <section className="exercise-guide__technique"><h3>Technique</h3>
         <ol className="exercise-guide__steps">{steps.slice(0, 3).map((step, index) => <li key={index}><div><strong>{['Setup', 'Movement', 'Key cue'][index]}</strong><span>{step}</span></div></li>)}</ol>
         {steps.length > 3 && <details className="exercise-guide__disclosure"><summary>More technique</summary><ol className="exercise-guide__steps" start={4}>{steps.slice(3).map((step, index) => <li key={index}>{step}</li>)}</ol></details>}
@@ -100,7 +100,7 @@ export function ExerciseGuideBody({ exercise }: { exercise: GuideExercise }) {
         <section className="exercise-guide__purpose"><h3>Purpose</h3><p>{guide.instructions.purpose}</p></section>
       </div>
       <AdditionalExerciseMedia exercise={{ name: exercise.name }} />
-      {guide.diagram && guide.diagram !== 'leg-press' && guide.diagram !== 'hip-thrust' && <details className="exercise-guide__disclosure exercise-guide__diagram"><summary>Movement diagram</summary><ExerciseTechniqueDiagram variant={guide.diagram} /></details>}
+      {guide.diagram && !['leg-press','hip-thrust','machine-press','db-bench','pulldown'].includes(guide.diagram) && <details className="exercise-guide__disclosure exercise-guide__diagram"><summary>Movement diagram</summary><ExerciseTechniqueDiagram variant={guide.diagram} /></details>}
       <details className="exercise-guide__disclosure exercise-guide__form"><summary>Form &amp; safety</summary>
         <div className="exercise-guide__disclosure-body">
           <section className="exercise-guide__feel"><h3>Feel it</h3><p>{guide.isGeneric && movement ? movement.muscles.join(' · ') : guide.feel}</p></section>
@@ -128,9 +128,9 @@ export function ExerciseGuideBody({ exercise }: { exercise: GuideExercise }) {
       </details> : exercise.group && <p className="exercise-guide__custom">{exercise.group}</p>}
       {guide.techniqueReference && <a className="exercise-guide__video" href={guide.techniqueReference.url} target="_blank" rel="noopener noreferrer">{guide.techniqueReference.label}<ArrowUpRight size={17} aria-hidden="true" /></a>}
     </>}
-    <div className="exercise-guide__research" aria-label="Exercise demonstration links">
+    <div className="exercise-guide__research" aria-label="External exercise resources">
       <a className="exercise-guide__video" href={links.google} target="_blank" rel="noopener noreferrer">Search Google<ArrowUpRight size={17} aria-hidden="true" /></a>
-      <a className="exercise-guide__video" href={links.youtube} target="_blank" rel="noopener noreferrer">YouTube Demonstration<ArrowUpRight size={17} aria-hidden="true" /></a>
+      <a className="exercise-guide__video" href={links.youtube} target="_blank" rel="noopener noreferrer">{links.verifiedYouTube ? 'YouTube Demonstration' : 'Search YouTube · unreviewed'}<ArrowUpRight size={17} aria-hidden="true" /></a>
     </div>
     <p className="exercise-guide__media-note">{guide.research.precision === 'unconfirmed'
       ? 'The saved name needs an exact variation. Search results are unreviewed; confirm the movement and equipment before following them.'

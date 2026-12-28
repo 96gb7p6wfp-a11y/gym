@@ -93,3 +93,23 @@ test('local technique diagrams distinguish machine and barbell variations', () =
   assert.equal(getExerciseGuide({ name: 'Hip Thrust Machine' }).diagram, undefined);
   assert.equal(getExerciseGuide({ name: 'Leg Press' }).diagram, 'leg-press');
 });
+
+test('linked rounds use a single rest and a station change, with separate setup for each movement', () => {
+  const first = { ...row('Dumbbell Bench Press'), sets:3, target:'8 reps', rest:120 };
+  const last = { ...row('Machine Chest Press'), sets:3, target:'8 reps', rest:120 };
+  const pair = {id:'pair',label:'A',restAfterRound:90};
+  assert.equal(estimateWorkoutMinutes([{...first,superset:{...pair,order:1}}, {...last,superset:{...pair,order:2}}]),9);
+  assert.equal(estimateWorkoutMinutes([first,last]),14);
+});
+
+test('splitting a series keeps volume, separates comparison identities and never clones the top load', async () => {
+  const { splitWorkingSets } = await import('../src/workout-customization.ts');
+  const plan = { ...DEFAULT_PROFILE.plan[0], exercises: [{...row('Machine Chest Press'), sets:4, defaultKg:60}] };
+  const changed = splitWorkingSets(plan,plan.exercises[0].key);
+  assert.deepEqual(changed.exercises.map(r=>r.sets),[1,3]);
+  assert.deepEqual(changed.exercises.map(r=>r.defaultKg),[60,undefined]);
+  assert.equal(areComparableExercises(changed.exercises[0],changed.exercises[1]),false);
+  assert.equal(plan.exercises[0].sets,4);
+  const active = SessionSchema.parse(createSession(changed,0,'2026-03-23',DEFAULT_PROFILE,[]));
+  assert.deepEqual(active.exercises.map(ex=>ex.logs[0].kg),[60,null]);
+});

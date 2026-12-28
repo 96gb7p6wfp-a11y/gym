@@ -4,11 +4,25 @@ import type { CalendarMatch } from './coach-schedule';
 
 const days = z.array(z.number().int().min(0).max(6)).max(7).refine(rows => new Set(rows).size === rows.length);
 const clock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(key =>
+  Number.isFinite(Date.parse(key)) && new Date(key).toISOString().slice(0, 10) === key);
+const exception = z.discriminatedUnion('kind', [
+  z.object({ date, kind: z.literal('match'), startTime: clock }),
+  z.object({ date, kind: z.literal('cancelled') }),
+  z.object({ date, kind: z.literal('missed') }),
+  z.object({ date, kind: z.literal('exam') }),
+]);
+export type ScheduleChange = z.infer<typeof exception>;
 export const AthleteCalendarSchema = z.object({
   practice: z.object({
     days: days.refine(values => values.length === 2 && values.every(value => value < 5)),
     startTime: clock, endTime: clock, timeZone: z.literal('Europe/Berlin'),
   }).refine(value => value.endTime > value.startTime),
+  peTime: clock.optional(),
+  secondPractice: z.object({ startTime: clock, endTime: clock }).refine(row => row.endTime > row.startTime).optional(),
+  changes: z.array(exception).max(500).refine(rows =>
+    new Set(rows.map(row => row.date + (row.kind === 'exam' ? 'exam' : 'day'))).size === rows.length &&
+    rows.every(row => row.kind !== 'match' || new Date(row.date).getUTCDay() !== 0)).optional(),
   peDays: days, studyDays: days,
   minutes: z.union([z.literal(30), z.literal(45), z.literal(60)]).optional(),
 });
@@ -25,8 +39,35 @@ export function initialCalendar(practice?: AthleteCalendar['practice']): Athlete
     peDays: [], studyDays: [],
   };
 }
-export function calendarMinutes(calendar: AthleteCalendar | undefined, day: number) {
-  return calendar?.studyDays.includes(day) ? 30 : calendar?.minutes;
+export function moveDate(key: string, days: number) {
+  return new Date(Date.parse(key) + days * 86400000).toISOString().slice(0, 10);
+}
+export function schoolWeek(calendar: AthleteCalendar | undefined, key: string) {
+  const monday = moveDate(key, -((new Date(key).getUTCDay() + 6) % 7));
+  return !!calendar?.changes?.some(row => row.kind === 'exam' && row.date >= monday && row.date <= moveDate(monday, 6));
+}
+export function dayChange(calendar: AthleteCalendar | undefined, key: string) {
+  return calendar?.changes?.find(row => row.kind !== 'exam' && row.date === key);
+}
+export function nearMatch(calendar: AthleteCalendar | undefined, key: string) {
+  return [-1, 1].some(offset => dayChange(calendar, moveDate(key, offset))?.kind === 'match');
+}
+export function courtAt(calendar: AthleteCalendar | undefined, key: string, fallback: AthleteCalendar['practice']) {
+  const day = (new Date(key).getUTCDay() + 6) % 7;
+  const change = dayChange(calendar, key);
+  if (change?.kind === 'match') return { startTime: change.startTime, endTime: '23:59', match: true };
+  const practice = calendar?.practice ?? fallback;
+  if (change?.kind === 'cancelled' || !practice.days.includes(day)) return;
+  const slot = calendar?.secondPractice && day === Math.max(...practice.days) ? calendar.secondPractice : practice;
+  return { startTime: slot.startTime, endTime: slot.endTime, match: false };
+}
+export function calendarMinutes(calendar: AthleteCalendar | undefined, day: number, key?: string) {
+  return (key && schoolWeek(calendar, key)) || calendar?.studyDays.includes(day) ? 30 : calendar?.minutes;
+}
+export function changedWeek(previous: AthleteCalendar, current: AthleteCalendar) {
+  const pattern = (row: AthleteCalendar) => [row.practice.days, row.practice.startTime, row.practice.endTime,
+    row.secondPractice?.startTime, row.secondPractice?.endTime, row.peDays, row.studyDays];
+  return JSON.stringify(pattern(previous)) !== JSON.stringify(pattern(current));
 }
 export function calendarProblem(calendar: AthleteCalendar) {
   if (calendar.practice.days.length !== 2) return 'Choose two different practice days. Three weekdays stay available for the gym.';
@@ -55,13 +96,15 @@ export function arrangeAthleteWeek(plan: PlanDay[], input: AthleteCalendar): Pla
   week[upperDays[0]] = byId('upper-a');
   week[jumpDay] = byId('lower-a');
   week[upperDays[1]] = byId('upper-b');
-  const times = practice.startTime + '–' + practice.endTime;
+
   const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
   practiceDays.forEach((day, i) => {
+    const slot = i && input.secondPractice ? input.secondPractice : practice;
+    const times = slot.startTime + '–' + slot.endTime;
     const original = byId(i ? 'friday-sport' : 'tuesday-volleyball');
     const pe = peDays.includes(day);
-    week[day] = { ...original, startTime: practice.startTime, durationRange: times,
-      minutes: Math.min(600, minutes(practice.endTime) - minutes(practice.startTime)),
+    week[day] = { ...original, startTime: slot.startTime, durationRange: times,
+      minutes: Math.min(600, minutes(slot.endTime) - minutes(slot.startTime)),
       ...(!original.customizedForProgram ? {
         name: pe ? 'School PE + Volleyball' : original.extraSession ? 'Volleyball + optional technique' : 'Volleyball practice',
         note: 'Practice ' + times + '. Log actual playing time and effort.' + (pe ? ' Record PE separately.' : '')

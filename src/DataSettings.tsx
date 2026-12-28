@@ -1,3 +1,4 @@
+import { currentFolder, disconnectFolder, enableFolder, folderPicker } from './folder-backup';
 import { readBackupFile } from './backup-size';
 import { useEffect, useRef, useState } from 'react';
 import { Copy, Download, Share2, Upload } from 'lucide-react';
@@ -102,7 +103,10 @@ export function DataSettings({ beforeExport, onReplace, onSaveLifts }: {
     // Backup status is advisory: failing to remember it must not undo a valid restore.
     try { invalidateBackupConfirmation(window.localStorage); } catch { /* Main records were safely restored. */ }
   }
+  const [folder, setFolder] = useState(currentFolder);
+  const pickFolder = folderPicker();
   function deleteLocalData() {
+    disconnectFolder();
     resetLocalData();
     try { clearBackupStatus(window.localStorage); } catch { /* This key contains no training records. */ }
   }
@@ -110,6 +114,16 @@ export function DataSettings({ beforeExport, onReplace, onSaveLifts }: {
     <section className="data-settings" aria-label="Your local data" aria-busy={busy}>
       <h3>Your data</h3>
       <p className="small-note">Workouts, your plan, and nutrition stay on this device. Export a backup before clearing browser data or moving to another phone.</p>
+      {pickFolder && <details><summary>Automatic copies after workouts{folder && ' · on'}</summary>
+        <p>Save a full, unencrypted JSON backup now and after each workout finished in this tab. Choose a private synced folder for phone loss protection. Check sync separately. Reloading ends access.</p>
+        {folder ? <button className="btn secondary" type="button" onClick={() => { disconnectFolder(); setFolder(undefined); }}>Stop saving to {folder}</button>
+          : <button className="btn secondary" type="button" disabled={busy} onClick={() => void action(async () => {
+            const handle = await pickFolder();
+            await flush();
+            await enableFolder(handle);
+            setFolder(currentFolder());
+          })}>Choose backup folder</button>}
+      </details>}
       <div className="backup-buttons data-settings__actions">
         <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => void action(async () => {
           await flush();

@@ -44,7 +44,7 @@ function decimal(text: string) {
   return /^\d+(?:[.,]\d+)?$/.test(text) ? Number(text.replace(',', '.')) : NaN;
 }
 
-export function previewLifts(input: string, existing: readonly ReportSession[], unit: Unit = 'kg'): LiftPreview {
+export function previewLifts(input: string, existing: readonly ReportSession[], unit: Unit = 'kg', dumbbells: 'unknown' | 'each' | 'pair' = 'unknown'): LiftPreview {
   const text = input.replace(/^\uFEFF/, '');
   const [header, ...rows] = csvRows(text, 10000, text.split(/[\r\n]/, 1)[0].includes(';') ? ';' : ',', 'sets');
   const keys = header?.map(value => value.toLowerCase().replace(/[^a-z0-9]/g, '')) ?? [];
@@ -117,7 +117,13 @@ export function previewLifts(input: string, existing: readonly ReportSession[], 
         session.exercises.push(exercise);
       }
       if (exercise.mode === 'weight' && !kg) throw new Error('Missing weight for ' + lift + '.');
-      exercise.logs.push({ id: crypto.randomUUID(), kg: kg || null, reps, seconds: null, done: true, rir: rpe ? 10 - rpe : null, originalSetIndex: Number(order) });
+      // Only mapped dumbbell lifts are eligible. Unknown weights stay in
+      // their own legacy identity and cannot seed per-hand recommendations.
+      const perHand = !!exercise.exerciseId && exercise.mode === 'weight' && /dumbbell/i.test(exercise.name);
+      if (perHand && dumbbells !== 'unknown') exercise.loadBasis = 'per-hand';
+      if (perHand && dumbbells === 'unknown') exercise.equipmentLabel = 'Imported · weight basis unknown';
+      const load = perHand && dumbbells === 'pair' ? Math.round(kg * 50) / 100 : kg;
+      exercise.logs.push({ id: crypto.randomUUID(), kg: load || null, reps, seconds: null, done: true, rir: rpe ? 10 - rpe : null, originalSetIndex: Number(order) });
       exercise.sets = Math.min(20, exercise.logs.length);
       if (exercise.logs.length > 30 || session.exercises.length > 40 || sessions.size > 500) throw new Error('Split this file into smaller workouts or batches.');
     } catch (error) {
@@ -148,9 +154,9 @@ function csvCell(value: string | number | undefined | null) {
 export function exportLifts(sessions: readonly ReportSession[], performance: PerformanceData, from = '', through = '') {
   if (from && through && from > through) throw new Error('Choose an end date on or after the start date.');
   const include = (date: string) => (!from || date >= from) && (!through || date <= through);
-  const rows = ['date,workout,exercise,equipment,set,status,kg,reps,rir,seconds,measurement,cm,per_side,form_break'];
+  const rows = ['date,workout,exercise,equipment,set,status,kg,reps,rir,seconds,measurement,cm,per_side,form_break,load_basis,series_role'];
   type Value = string | number | null | undefined;
-  function row(...cells: Value[]) { rows.push(Array.from({ length: 14 }, (_, i) => csvCell(cells[i])).join(',')); }
+  function row(...cells: Value[]) { rows.push(Array.from({ length: 16 }, (_, i) => csvCell(cells[i])).join(',')); }
   for (const session of sessions) {
     if (session.status !== 'completed' || session.deletedAt != null || !include(session.date)) continue;
     for (const warmup of session.archivedWarmups ?? []) {
@@ -162,7 +168,7 @@ export function exportLifts(sessions: readonly ReportSession[], performance: Per
       for (const [i, log] of ex.logs.entries()) {
         if (!log.done) { row(...prefix, i + 1, 'not completed'); continue; }
         row(...prefix, i + 1, ex.preparationOnly ? 'preparation' : 'working', log.kg, log.reps, log.rir, log.seconds, ex.measurement, log.measurementCm,
-          ex.perSide ? 'yes' : 'no', log.formBreak == null ? '' : log.formBreak ? 'yes' : 'no');
+          ex.perSide ? 'yes' : 'no', log.formBreak == null ? '' : log.formBreak ? 'yes' : 'no', ex.loadBasis, ex.seriesRole);
       }
     }
   }

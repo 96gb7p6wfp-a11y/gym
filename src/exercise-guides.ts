@@ -32,7 +32,7 @@ export interface ExerciseGuideContent {
   displayName: string;
   instructions: { equipment: string; setup: string; movement: string; keyCue: string; avoid: string; purpose: string };
   isAmbiguous?: boolean;
-  diagram?: 'overhead-slam' | 'forward-throw' | 'drop-jump' | 'leg-press' | 'hip-thrust';
+  diagram?: 'overhead-slam' | 'forward-throw' | 'drop-jump' | 'leg-press' | 'hip-thrust' | 'machine-press' | 'db-bench' | 'pulldown';
   techniqueReference?: { label: string; url: string };
   isGeneric: boolean;
   loading: ExerciseLoadingGuidance;
@@ -1187,6 +1187,9 @@ export function getExerciseGuide(exercise: GuideExercise): ExerciseGuideContent 
       : !choice && movement?.id === 'medicine-ball-overhead-forward-throw' ? { techniqueReference: { label: 'Read ACE overhead forward-throw technique', url: 'https://www.acefitness.org/resources/everyone/exercise-library/178/overhead-medicine-ball-throws/' } } : {}),
     ...(!choice && movement?.id === 'spike-slam' ? { diagram: 'overhead-slam' as const }
       : !choice && movement?.id === 'medicine-ball-overhead-forward-throw' ? { diagram: 'forward-throw' as const }
+      : !choice && movement?.id === 'machine-chest-press' ? { diagram: 'machine-press' as const }
+      : !choice && movement?.id === 'dumbbell-bench-press' ? { diagram: 'db-bench' as const }
+      : !choice && movement?.id === 'lat-pulldown' ? { diagram: 'pulldown' as const }
       : !choice && movement?.id === 'leg-press' ? { diagram: 'leg-press' as const }
       : !choice && movement?.id === 'hip-thrust' ? { diagram: 'hip-thrust' as const }
       : !choice && movement?.id === 'drop-jump' ? { diagram: 'drop-jump' as const } : {}),

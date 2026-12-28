@@ -1,4 +1,4 @@
-import { AthleteCalendarSchema } from './athlete-calendar.ts';
+import { dayChange, nearMatch, schoolWeek, AthleteCalendarSchema } from './athlete-calendar.ts';
 import { elitePhase } from './elite-program.ts';
 import { createV12VolleyballMasterPlan, createV10VolleyballMasterPlan, createV11VolleyballMasterPlan, resolveV10Plan, v10Readiness, v10Phase } from './volleyball-v10-plan.ts';
 export { createV10VolleyballMasterPlan } from './volleyball-v10-plan.ts';
@@ -806,8 +806,11 @@ export function masterScheduledEvents(settings: MasterProgramSettings | undefine
   if (settings?.eliteV12 && settings.athleteCalendar && date >= settings.startDate) {
     const day = (new Date(date).getUTCDay() + 6) % 7;
     return [
-      ...(settings.athleteCalendar.peDays.includes(day) ? [{ name: 'School PE', detail: 'Log actual PE separately. Choose a lighter day after heavy jumping.' }] : []),
-      ...(settings.athleteCalendar.studyDays.includes(day) ? [{ name: 'Study day', detail: '30-minute gym window suggested. Adjust it before you start.' }] : []),
+      ...(dayChange(settings.athleteCalendar, date)?.kind === 'missed' ? [{ name: 'Missed gym session', detail: 'Continue with the next planned session. No catch-up sets.' }] : []),
+      ...(dayChange(settings.athleteCalendar, date)?.kind === 'cancelled' ? [{ name: 'Practice cancelled', detail: 'Keep the free time for recovery.' }] : []),
+      ...(nearMatch(settings.athleteCalendar, date) ? [{ name: 'Match within one day', detail: 'Keep extra work out. Gym work is reduced to protect recovery.' }] : []),
+      ...(settings.athleteCalendar.peDays.includes(day) ? [{ name: 'School PE' + (settings.athleteCalendar.peTime ? ' · ' + settings.athleteCalendar.peTime : ''), detail: 'Log actual PE separately. Choose a lighter day after heavy jumping.' }] : []),
+      ...(schoolWeek(settings.athleteCalendar, date) ? [{ name: 'Exam week', detail: '30-minute gym window. No missed work is added.' }] : settings.athleteCalendar.studyDays.includes(day) ? [{ name: 'Study day', detail: '30-minute gym window suggested. Adjust it before you start.' }] : []),
     ];
   }
   if (settings?.revision === '10') return date >= settings.startDate && new Date(date).getUTCDay() === 5

@@ -36,7 +36,8 @@ export function effortRecap(session: ReportSession) {
   return { title: ex.name, result: performance,
     reason: recorded + reserve + (ex.equipmentLabel ? ' · ' + ex.equipmentLabel : '') + '.',
     next: log.rir == null ? 'Record how many more clean reps you could do before increasing load.'
-      : 'Use this set as a reference on the same equipment. Check recovery before progressing.' };
+      : 'If equally recovered, repeat ' + performance + ' on the same equipment' +
+        (target == null ? '.' : ' with ' + target + ' reps left. Stop early if form changes.') };
 }
 
 export function coachNote({ sessions, activities, performance, startDate, endDate, includeReadiness = false, includeLifts = true }:

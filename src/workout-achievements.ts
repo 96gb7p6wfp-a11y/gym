@@ -50,7 +50,7 @@ export function formatWorkoutSet(exercise: Exercise, log: SetLog): string {
   }
   if (exercise.quantityUnit === 'm') return `${number(log.reps ?? 0)} m${positive(log.seconds) ? ` · ${number(log.seconds)} sec measured` : ''}`;
   const load = exercise.mode === 'bodyweight' ? positive(log.kg) ? `Bodyweight + ${number(log.kg)} kg` : 'Bodyweight'
-    : `${number(log.kg ?? 0)} kg`;
+    : `${number(log.kg ?? 0)} kg` + (exercise.loadBasis ? " per hand" : /dumbbell/i.test(exercise.name) ? " (basis unknown)" : "");
   return `${load} × ${number(log.reps ?? 0)}${side}`;
 }
 function recorded(exercise: Exercise, log: SetLog): boolean {

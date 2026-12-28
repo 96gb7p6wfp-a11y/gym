@@ -12,6 +12,7 @@ export interface PerformanceExerciseReference {
   prescribedDistanceM?: number;
   equipmentLabel?: string;
   loadBasis?: string;
+  seriesRole?: string;
 }
 
 /** An absent identity remains unknown; older records never inherit a machine label. */
@@ -30,7 +31,8 @@ export function exercisePerformanceIdentity(exercise: PerformanceExerciseReferen
   return JSON.stringify([id, name,
     exercise.mode, exercise.measurement ?? null, Boolean(exercise.perSide), exercise.quantityUnit ?? null,
     normalizeEquipmentLabel(exercise.equipmentLabel), exercise.prescribedDistanceM ?? null,
-    ...(exercise.loadBasis ? [exercise.loadBasis] : [])]);
+    ...(exercise.loadBasis ? [exercise.loadBasis] : []),
+    ...(exercise.seriesRole ? [exercise.seriesRole] : [])]);
 }
 
 export function areComparableExercises(a: PerformanceExerciseReference, b: PerformanceExerciseReference): boolean {

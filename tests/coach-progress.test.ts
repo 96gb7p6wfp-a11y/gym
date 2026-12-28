@@ -162,3 +162,14 @@ test('mixed pull-up and assisted names retain the latest record without inventin
   assert.equal(trend.improvementAcrossDays, false);
   assert.match(trend.configurationNote!, /Assistance is not recorded/);
 });
+
+test('the first working set stays distinct from the matched-rep trend, with no warm-up leakage', () => {
+  const prior = lift('2026-10-28',{kg:65,reps:8});
+  const latest = lift('2026-11-02',{logs:[{kg:80,reps:5,rir:2},{kg:70,reps:8,rir:2},{kg:70,reps:8,rir:2}]});
+  const prep = lift('2026-11-03',{kg:30});
+  prep.exercises[0].preparationOnly = true;
+  const [trend] = getCoachStrengthTrends([prior,prep,latest],TODAY,'4w');
+  assert.equal(trend.latest.kg,70);
+  assert.equal(trend.change,5);
+  assert.equal(trend.reference,'Set 1 · 2026-11-02 · 80 kg × 5 · RIR 2');
+});

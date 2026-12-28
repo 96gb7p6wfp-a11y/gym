@@ -190,6 +190,22 @@ function planIndex(plan: PlanDay, key: string) {
 function planWithExercises(plan: PlanDay, exercises: PlanExercise[]): PlanDay {
   return { ...plan, exercises: clearOrphanedComplexPairs(exercises) };
 }
+// Two blocks use the existing set editor and timers. Separate identities
+// prevent last session's top weight from seeding the lighter working sets.
+export function splitWorkingSets(plan: PlanDay, key: string): PlanDay {
+  const index = planIndex(plan, key);
+  const source = plan.exercises[index];
+  if (source.seriesRole || source.sets < 2 || source.mode !== 'weight' || source.superset || source.preparationOnly ||
+      source.measurement || source.quantityUnit || /complex pair/i.test(source.group)) {
+    throw new Error('Choose an unpaired lift with at least two working sets.');
+  }
+  const top = { ...source, sets: 1, seriesRole: 'top' as const };
+  const lower = { ...source, sets: source.sets - 1, defaultKg: undefined, seriesRole: 'back-off' as const };
+  const exercises = plan.exercises.slice();
+  exercises[index] = top;
+  return addPlanExercise({ ...plan, exercises }, lower, key);
+}
+
 export function addPlanExercise(plan: PlanDay, exercise: PlanExercise, afterKey?: string): PlanDay {
   if (plan.exercises.length >= 40) throw new Error('A workout can contain up to 40 exercises.');
   const parsed = ExerciseSchema.parse(exercise);

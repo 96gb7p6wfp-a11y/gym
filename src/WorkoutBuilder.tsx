@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Plus, RefreshCw, Trash2 } f
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './components/ui';
 import { DecimalWeightInput } from './DecimalWeightInput';
 import { PlanDaySchema } from './domain.js';
-import { addPlanExercise, movePlanExercise, removePlanExercise, replacePlanExercise, type CustomWorkout, type PlanDay, type PlanExercise, type TrainingGoal } from './workout-customization';
+import { splitWorkingSets, addPlanExercise, movePlanExercise, removePlanExercise, replacePlanExercise, type CustomWorkout, type PlanDay, type PlanExercise, type TrainingGoal } from './workout-customization';
 import { ExerciseLibrarySheet } from './ExerciseLibrarySheet';
 import { toPlanExercise, type ExerciseReference } from './exercise-library';
 import { estimateWorkoutMinutes } from './exercise-swap';
@@ -141,9 +141,9 @@ export function WorkoutBuilder({ availableEquipment, open, onOpenChange, initial
                 const pair = exercise.superset;
                 const expanded = editingIndex === index;
                 return <li key={exercise.key} className={expanded ? 'is-editing' : ''}>
-                  <button className="builder-exercise-row" type="button" aria-label={`Edit ${exercise.name}`} aria-expanded={expanded} onClick={() => setEditingIndex(expanded ? null : index)}>
+                  <button className="builder-exercise-row" type="button" aria-label={`Edit ${exercise.name}` + (exercise.seriesRole ? exercise.seriesRole === 'top' ? ' top set' : ' back-off' : '')} aria-expanded={expanded} onClick={() => setEditingIndex(expanded ? null : index)}>
                     <span className="builder-exercise-order">{index + 1}</span>
-                    <span className="builder-exercise-copy"><strong>{exercise.name}</strong><span>{exercise.sets} × {exercise.target}{exercise.perSide ? ' / side' : ''}{pair && ` · ${pair.label} (${pair.order})`}</span></span>
+                    <span className="builder-exercise-copy"><strong>{exercise.name}{exercise.seriesRole && (exercise.seriesRole === 'top' ? ' · Top set' : ' · Back-off')}</strong><span>{exercise.sets} × {exercise.target}{exercise.perSide ? ' / side' : ''}{pair && ` · ${pair.label} (${pair.order})`}</span></span>
                     {expanded ? <ChevronUp size={18} aria-hidden /> : <ChevronDown size={18} aria-hidden />}
                   </button>
                   {expanded && <div className="builder-exercise-edit">
@@ -153,6 +153,15 @@ export function WorkoutBuilder({ availableEquipment, open, onOpenChange, initial
                       {exercise.mode !== 'timed' && !exercise.measurement && <label className="field-label">Starting weight · kg{exercise.loadBasis === 'per-hand' ? ' per hand' : ''}<DecimalWeightInput value={exercise.defaultKg ?? null} placeholder={exercise.mode === 'bodyweight' ? 'BW' : 'Optional'} label={`${exercise.name} starting weight in kilograms`} onValidityChange={() => { /* Keep invalid drafts blocked even when a row collapses. */ }} onChange={(defaultKg, valid) => { patchExercise(index, { defaultKg }); valid ? invalidWeights.current.delete(exercise.key) : invalidWeights.current.add(exercise.key); }} /></label>}
                       <label className="field-label">Rest · sec<input type="number" inputMode="numeric" min={0} max={600} step={15} value={Number.isFinite(exercise.rest) ? exercise.rest : ''} onChange={event => patchExercise(index, { rest: event.target.value === '' ? Number.NaN : Number(event.target.value) })} /></label>
                     </div>
+                    {!pair && !exercise.seriesRole && !exercise.preparationOnly && !exercise.measurement && !exercise.quantityUnit &&
+                      exercise.mode === 'weight' && exercise.sets >= 2 && !/complex pair/i.test(exercise.group) &&
+                      <button type="button" className="text-button" disabled={draft.exercises.length >= 40 || invalidWeights.current.has(exercise.key)}
+                        onClick={() => {
+                          if (!PlanDaySchema.shape.exercises.safeParse(draft.exercises).success) { setError('Check exercise values before splitting.'); return; }
+                          setDraft(splitWorkingSets(draft, exercise.key));
+                          setEditingIndex(index + 1);
+                        }}>Split into 1 top set + {exercise.sets - 1} back-off</button>}
+                    {exercise.seriesRole === 'back-off' && <p className="small-note">Choose a lighter starting weight and adjust the target. Each block keeps separate history.</p>}
                     <details className="builder-exercise-options" open={exercise.group === 'Custom' || undefined}>
                       <summary>More options</summary>
                       <div className="builder-prescription-grid">

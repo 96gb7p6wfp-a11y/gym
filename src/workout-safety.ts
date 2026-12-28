@@ -61,10 +61,12 @@ export function protectWorkoutTaps() {
     const changed = down && down.action !== next.action && next.at - down.at < 1000;
     down = undefined;
     if (changed || repeated(event, next)) {
+      // A sustained burst on a replaced action is still one gesture.
+      if (last && !changed) last = { ...last, at: next.at };
       event.preventDefault();
       event.stopImmediatePropagation();
     } else {
-      const inWorkout = event.target instanceof Element && event.target.closest('.focused-complete-set,.quick-set__complete,.focused-workout [role=checkbox],.focused-workout .set-actions,.rest-floating,.rest-finished');
+      const inWorkout = event.target instanceof Element && event.target.closest('.repeat-last,.focused-complete-set,.quick-set__complete,.focused-workout [role=checkbox],.focused-workout .set-actions,.rest-floating,.rest-finished');
       previousScroll = window.scrollY;
       last = inWorkout ? next : undefined;
     }

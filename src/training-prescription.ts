@@ -1,3 +1,4 @@
+import { nearMatch } from './athlete-calendar.ts';
 import { getMasterProgramWeek, masterWeekStart, type MasterProgramSettings } from './volleyball-master-plan.ts';
 import { findLibraryExercise } from './exercise-library.ts';
 import { v9ExplosiveExercise } from './volleyball-v9-plan.ts';
@@ -7,7 +8,7 @@ import type { PlanDay, PlanExercise } from './workout-customization';
 
 export type PrescriptionSource = 'weekly' | 'today-edit' | 'snapshot';
 export type WorkoutPrescriptionPlan = Pick<PlanDay, 'name' | 'kind' | 'exercises'>
-  & Partial<Pick<PlanDay, 'goal' | 'minutes' | 'durationRange' | 'programRevision' | 'programSessionId'>> & { plannedMinutes?: number };
+  & Partial<Pick<PlanDay, 'goal' | 'minutes' | 'durationRange' | 'programRevision' | 'programSessionId'>> & { plannedMinutes?: number; coaching?: { dose?: string; eliteWeek?: number } };
 export interface PrescriptionReason { code: string; title: string; detail: string; }
 export interface PrescriptionChange {
   key: string; name: string; kind: 'added' | 'removed' | 'changed'; before: string; after: string;
@@ -151,7 +152,10 @@ export function getWorkoutPrescription({ plan, originalPlan, settings, guidance,
   // Session identity survives title edits, but cannot make a customized heavy or
   // explosive workout into an easy primer. Include optional work in this guard.
   const matchPrimer = isGentleV9MatchPrimer(plan);
-  const light = matchPrimer || allPreparation || (preparationStrength && !mixedPreparation) || plan.kind === 'recovery' || readiness === 'red'
+  const protectedDose = plan.kind === 'strength' && (currentContext
+    ? !!(date && settings?.eliteV12 && (nearMatch(settings.athleteCalendar, date) || week === 4))
+    : plan.coaching?.dose === 'lighter' || plan.coaching?.eliteWeek === 4);
+  const light = protectedDose || matchPrimer || allPreparation || (preparationStrength && !mixedPreparation) || plan.kind === 'recovery' || readiness === 'red'
     || (currentContext && plan.kind === 'strength' && (readiness === 'yellow' || (coach ? phase?.phase !== 'normal' && !!phase : week === 4 || week === 8)));
   const demanding = !light && plan.kind === 'strength' && working.some(exercise => (exercise.targetRpe ?? 0) >= 8);
   const difficulty = light ? 'light' : demanding ? 'demanding' : 'moderate';

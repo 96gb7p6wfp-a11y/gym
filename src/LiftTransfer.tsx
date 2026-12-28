@@ -15,6 +15,7 @@ function readHistory() {
 export function LiftImport({ onSave, disabled }: { onSave: SaveLiftHistory; disabled?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<{ text: string; name: string }>();
+  const [basis, setBasis] = useState<'each' | 'pair' | 'unknown'>('unknown');
   const [preview, setPreview] = useState<LiftPreview>();
   const [undo, setUndo] = useState<string>();
   const [error, setError] = useState('');
@@ -40,7 +41,7 @@ export function LiftImport({ onSave, disabled }: { onSave: SaveLiftHistory; disa
       const picked = event.target.files?.[0]; event.target.value = '';
       if (!picked) return;
       void run(async () => {
-        setPreview(undefined); setFile(undefined); setUnit('');
+        setPreview(undefined); setFile(undefined); setUnit(''); setBasis('unknown');
         if (picked.size > 5 * 1024 * 1024) throw new Error('Choose a CSV under 5 MB.');
         const text = await picked.text();
         if (text.includes('\uFFFD')) throw new Error('Save the file as UTF-8 CSV and try again.');
@@ -54,7 +55,7 @@ export function LiftImport({ onSave, disabled }: { onSave: SaveLiftHistory; disa
       <select value={unit} disabled={blocked} onChange={event => {
         const next = event.target.value as 'kg' | 'lb';
         setUnit(next);
-        void run(() => { setPreview(undefined); setPreview(previewLifts(file.text, readHistory(), next)); });
+        void run(() => { setPreview(undefined); setPreview(previewLifts(file.text, readHistory(), next, basis)); });
       }}>
         <option value="" disabled>Choose units to preview</option>
         <option value="kg">Kilograms (kg)</option><option value="lb">Pounds (lb)</option>
@@ -63,6 +64,21 @@ export function LiftImport({ onSave, disabled }: { onSave: SaveLiftHistory; disa
     {preview && <section aria-label="Lifting import preview" className="data-settings__preview">
       <h4>{preview.source} · {count} new workout{count === 1 ? '' : 's'}</h4>
       <p>{preview.unit === 'lb' ? 'Pounds converted to kg.' : 'Kilograms.'} RPE converts to reps in reserve (10 − RPE).</p>
+      {file && preview.sessions.some(session => session.exercises.some(ex => ex.exerciseId && /dumbbell/i.test(ex.name))) &&
+        <label>Matched dumbbell weights in this file
+          <select value={basis} disabled={blocked} onChange={event => {
+            const choice = event.target.value as typeof basis;
+            setBasis(choice);
+            void run(() => { setPreview(undefined); setPreview(previewLifts(file.text, readHistory(), preview.unit, choice)); });
+          }}>
+            <option value="unknown">Unknown or mixed</option>
+            <option value="each">Per hand</option>
+            <option value="pair">Pair totals</option>
+          </select>
+          <small>{basis === 'unknown' ? 'Kept separate from per-hand history. Use this for mixed files.'
+            : basis === 'pair' ? 'Each matched dumbbell weight is halved to get kg per hand. Check every set below.'
+            : 'Every matched dumbbell weight is already per hand. Check every set below.'}</small>
+        </label>}
       <p>{preview.duplicates} workout{preview.duplicates === 1 ? '' : 's'} already saved at the same time · {preview.skipped} non-working row{preview.skipped === 1 ? '' : 's'} skipped</p>
       {count > 0 && <>
         <details open><summary>Exercise matches ({preview.mapping.size})</summary>
@@ -71,7 +87,7 @@ export function LiftImport({ onSave, disabled }: { onSave: SaveLiftHistory; disa
         <details><summary>Review every set</summary>
           <div className="lift-preview-scroll">{preview.sessions.map(session => <div key={session.id}>
             <strong>{session.date} · {session.name}</strong>
-            {session.exercises.map(ex => <p key={ex.key}>{ex.name} · {ex.logs.map(log => (log.kg ? log.kg + ' kg × ' : '') + log.reps + ' reps' + (log.rir == null ? '' : ' @ ' + log.rir + ' RIR')).join(' / ')}</p>)}
+            {session.exercises.map(ex => <p key={ex.key}>{ex.name}{ex.loadBasis && ' · per hand'} · {ex.logs.map(log => (log.kg ? log.kg + ' kg × ' : '') + log.reps + ' reps' + (log.rir == null ? '' : ' @ ' + log.rir + ' RIR')).join(' / ')}</p>)}
           </div>)}</div>
         </details>
         <p>Check weights and per-side conventions. Matched lifts can inform future recommendations. Your existing records and plan stay in place.</p>

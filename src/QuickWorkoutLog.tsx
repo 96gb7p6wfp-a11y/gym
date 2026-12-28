@@ -1,6 +1,7 @@
+import { needsMachineLabel } from './exercise-library';
 import { SetActions, type SetActionsProps } from './SetActions';
 import { Fragment, useRef, useState } from 'react';
-import { Check, Minus, Plus, RotateCcw } from 'lucide-react';
+import { RefreshCw, Check, Minus, Plus, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { DecimalWeightInput } from './DecimalWeightInput';
 import { CompletionIntentGate, type CompletionIntent } from './set-completion';
@@ -33,6 +34,7 @@ interface QuickWorkoutLogProps extends SetActionsProps {
   onTimer: (exerciseKey: string, options?: TimedSetAction) => void;
   onSelect: (exerciseKey: string, setId: string) => void;
   onInvalidChange: (id: string, invalid: boolean) => void;
+  onReplace?: (key: string) => void;
   onEquipment?: (exerciseKey: string) => void;
   onUndoLast?: () => boolean;
   canUndoLast?: boolean;
@@ -44,6 +46,7 @@ interface QuickWorkoutLogProps extends SetActionsProps {
   sessions?: readonly ReportSession[];
   date?: string;
   context?: ProgressionContext;
+  coaching?: ReportSession['coaching'];
 }
 
 const numberInput = (raw: string, maximum: number, integer = true) => {
@@ -157,7 +160,7 @@ function QuickSetRow({ sessionId, exercise, log, index, previous, onSet, onDone,
         aria-label={`${name} ${measurementInputLabel(exercise).toLowerCase()} in centimetres`}
         value={log.measurementCm ?? ''} placeholder="cm" onChange={event => edit({ measurementCm: numberInput(event.target.value, 1000, false) })} />
         : (kind === 'weight' || showLoad) && weightInput}
-      <input className="set-input" type="number" min="0" max="1000" step="1" inputMode="numeric"
+      <input className="set-input" type="number" min="0" max="1000" step="1" inputMode="numeric" onFocus={event => event.currentTarget.select()}
         aria-label={`${name} ${exercise.quantityUnit === 'm' ? 'distance in metres' : 'reps'}`} value={log.reps ?? ''}
         placeholder={exercise.target.match(/\d+/)?.[0] ?? '—'} onChange={event => edit({ reps: numberInput(event.target.value, 1000) })} />
     </>}
@@ -248,21 +251,25 @@ function QuickExercise(props: QuickWorkoutLogProps & { exercise: FocusedExercise
   return <section className="quick-exercise" aria-label={`Quick log ${exercise.name}`}>
     <header>
       <div className="quick-exercise__heading">
-        <h2>{exercise.name}</h2>
+        <h2>{exercise.name}{exercise.seriesRole && (exercise.seriesRole === 'top' ? ' · Top set' : ' · Back-off')}</h2>
+        {props.onReplace && !props.editing && active >= 0 && <button type="button" className="icon-button" aria-label={`Replace ${exercise.name}`}
+          onClick={() => props.onReplace?.(exercise.key)}><RefreshCw size={17} aria-hidden="true" /></button>}
         <span aria-label="Sets completed">{exercise.logs.filter(set => set.done).length} / {exercise.logs.length}</span>
       </div>
       {!coached && <p>{exercise.target}{exercise.perSide ? ' per side' : ''}</p>}
       {!coached && exercise.key.startsWith('master-v10-') && exercise.cue && ['Speed', 'Power', 'Technique', 'Jump'].includes(exercise.group) &&
           <p className="small-note">{exercise.cue}</p>}
+      {!coached && needsMachineLabel(exercise) && previous(exercise, 0) &&
+        <p className="quick-exercise__equipment">Setup unlabelled · verify before reusing</p>}
       {exercise.equipmentLabel && <p className="quick-exercise__equipment">{exercise.equipmentLabel}</p>}
     </header>
     {coached && (active >= 0 || exercise.stoppedForPain) &&
-      <SetCoach exercise={exercise} index={Math.max(0, active)} prior={previous(exercise, exercise.logs[active]?.originalSetIndex ?? active)} onPain={props.onPain} />}
+      <SetCoach coaching={props.coaching} exercise={exercise} index={Math.max(0, active)} prior={previous(exercise, exercise.logs[active]?.originalSetIndex ?? active)} onPain={props.onPain} />}
     {!(coached && (exercise.stoppedForPain || exercise.painReview)) && <>
     <div className={`quick-log-head${singleQuantity ? ' quick-log-head--single' : ''}`} aria-hidden="true">
       <span>Set</span><span>Previous</span>
       {kind === 'measurement' ? <span>{exercise.measurement === 'touch' ? 'Touch' : exercise.measurement === 'height' ? 'Height' : 'Distance'}<small>cm</small></span>
-        : (kind === 'weight' || showLoad) && <span>{optionalLoad ? 'Added' : 'Weight'}<small>{exercise.loadBasis === 'per-hand' ? 'kg / hand' : 'kg'}</small></span>}
+        : (kind === 'weight' || showLoad) && <span>{optionalLoad ? 'Added' : 'Weight'}<small>{exercise.loadBasis === 'per-hand' ? 'kg / hand' : /dumbbell/i.test(exercise.name) ? 'kg · basis unknown' : 'kg'}</small></span>}
       <span>{quantityLabel}</span><span>Done</span>
     </div>
     {exercise.logs.map((log, index) => <QuickSetRow key={`${sessionId}-${exercise.key}-${log.id}-${appliedVersions[log.id] ?? 0}-${props.undoActivation?.exerciseKey === exercise.key && props.undoActivation.setId === log.id ? props.undoActivation.version : 0}`} {...props}

@@ -79,3 +79,27 @@ test('batch selection, shorthand, custom identity, linked rest and effort editin
   expect(workout.exercises[1].superset.restAfterRound).toBe(135);
   expect(workout.exercises[2].exerciseId).toMatch(/^custom-/);
 });
+
+test('builder splits top and back-off without adding volume or copying the top weight', async ({page}) => {
+  await page.goto('/');
+  await openSection(page, 'More');
+  await page.getByRole('button', {name:'My workouts', exact:true}).tap();
+  await page.getByRole('button', {name:'Create workout', exact:true}).tap();
+  const builder = page.getByRole('dialog',{name:'Create workout', exact:true});
+  await builder.getByLabel('Workout name', {exact:true}).fill('Strength');
+  await builder.getByRole('button',{name:'Add exercise', exact:true}).tap();
+  const library = page.locator('.exercise-library-sheet');
+  await library.getByRole('searchbox').fill('db bench');
+  await library.getByRole('button',{name:'Select Dumbbell Bench Press',exact:true}).tap();
+  await page.getByRole('button',{name:'Add exercise',exact:true}).last().tap();
+  const weight = builder.getByRole('textbox',{name:/starting weight/});
+  await builder.getByLabel('Sets',{exact:true}).fill('4');
+  await weight.fill('25');
+  await builder.getByRole('button',{name:/Split into 1 top/}).tap();
+  await expect(weight).toHaveValue('');
+  await weight.fill('20');
+  await builder.getByRole('button',{name:'Save template',exact:true}).tap();
+  await expect(builder).toBeHidden();
+  const workout = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).profile.customWorkouts[0],store);
+  expect(workout.exercises).toMatchObject([{sets:1,seriesRole:'top',defaultKg:25},{sets:3,seriesRole:'back-off',defaultKg:20}]);
+});

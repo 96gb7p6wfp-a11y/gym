@@ -90,7 +90,7 @@ test.describe('fresh installation', () => {
     await button(page, 'Review volleyball programme').scrollIntoViewIfNeeded();
     await snap(page, 'v12-04-onboarding');
     await button(page, 'Review volleyball programme').tap();
-    const sheet = page.getByRole('dialog',{ name: 'V12 Elite Athletic' });
+    const sheet = page.getByRole('dialog',{ name: 'Volleyball strength & jump' });
     await expect(sheet).toBeVisible();
     await expect(sheet.getByText(/Only eligible exercises/)).toBeVisible();
     const saved = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).profile,key);
@@ -99,7 +99,7 @@ test.describe('fresh installation', () => {
     await sheet.getByLabel('Gym time including warm-up').selectOption('45');
     const practice = sheet.getByRole('group',{ name: 'Practice · two weekdays' });
     await practice.getByRole('button',{name:'Tuesday'}).tap();
-    await expect(button(page,'Apply V12 programme')).toBeDisabled();
+    await expect(button(page,'Apply volleyball programme')).toBeDisabled();
     await practice.getByRole('button',{name:'Monday'}).tap();
     await sheet.getByRole('group',{name:'School PE · optional'}).getByRole('button',{name:'Friday'}).tap();
     await sheet.getByRole('group',{name:/Busy study days/}).getByRole('button',{name:'Wednesday'}).tap();
@@ -107,7 +107,7 @@ test.describe('fresh installation', () => {
     await sheet.getByLabel('Match time · optional').fill('11:30');
     await sheet.locator('.dialog-scroll').evaluate(el => el.scrollTo(0,0));
     await snap(page,'v12-05-calendar');
-    await button(page, 'Apply V12 programme').tap();
+    await button(page, 'Apply volleyball programme').tap();
     await expect.poll(saved).toMatchObject({masterProgram:{eliteV12:true,startDate:'2026-11-02',
       calendarMatches:[{date:'2026-11-08',scheduled:true,startTime:'11:30'}],
       athleteCalendar:{minutes:45,peDays:[4],studyDays:[2],practice:{days:[0,4]}}}});
@@ -115,4 +115,55 @@ test.describe('fresh installation', () => {
     expect((await saved()).plan[0].kind).toBe('sport');
     expect((await saved()).masterProgramBackup.plan[5].kind).toBe('strength');
   });
+});
+
+test('exam week, cancellation, missed gym and surprise match apply without replacing the base plan', async ({page}) => {
+  await seed(page);
+  await page.getByRole('tab',{name:'You'}).tap();
+  await button(page,'Training plan').tap();
+  await page.getByText('Athlete calendar · practice, PE & study',{exact:true}).tap();
+  const calendar = page.getByRole('region',{name:'Athlete calendar'});
+  await calendar.getByText('Different practice hours or PE time').tap();
+  await calendar.getByLabel('PE starts · Berlin').fill('09:30');
+  await calendar.getByLabel('Different hours for the second practice').check();
+  await calendar.getByLabel('Second start').fill('18:30');
+  await calendar.getByLabel('Second end').fill('20:30');
+  await calendar.getByLabel('Gym time including warm-up').selectOption('60');
+  await calendar.locator('summary').filter({ hasText:/One-off changes/ }).tap();
+  for (const [kind,date] of [['cancelled','2026-11-24'],['match','2026-11-26'],['exam','2026-11-25'],['missed','2026-11-23']]) {
+    await calendar.getByRole('combobox',{name:'Change',exact:true}).selectOption(kind);
+    await calendar.locator('input[type=date]').fill(date);
+    await button(page,'Add to schedule preview').tap();
+  }
+  await snap(page,'changes');
+  await button(page,'Save athlete calendar').tap();
+  await expect(calendar).toContainText('Schedule saved.');
+  await page.reload();
+  await expect(page.getByText('Exam week',{exact:true}).first()).toBeVisible();
+  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).profile,key);
+  expect(saved.plan[1].kind).toBe('sport');
+  expect(saved.plan[3].kind).toBe('strength');
+  expect(saved.masterProgram.athleteCalendar.changes).toHaveLength(4);
+  expect(saved.masterProgram.athleteCalendar.secondPractice.startTime).toBe('18:30');
+  await snap(page,'exam');
+  await button(page,'Start adjusted workout').tap();
+  await expect(button(page,'30')).toHaveAttribute('aria-pressed','true');
+  await button(page,'Yes — fit to train').tap();
+  await button(page,'Yes — already warmed up').tap();
+  await button(page,'Start workout').tap();
+  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).sessions[0]?.session.coaching,key))
+    .toMatchObject({dose:'lighter',matchSoon:true});
+});
+
+test('Saturday preview keeps optional recovery clear and omits empty strength and warm-up counts', async ({page}) => {
+  await seed(page);
+  await page.clock.fastForward(3 * 86400000);
+  await page.reload();
+  await button(page, 'Start recovery').waitFor();
+  await button(page, 'View workout').tap();
+  const preview = page.getByRole('dialog', { name: 'Workout preview' });
+  await expect(preview).toContainText('Optional recovery');
+  await expect(preview).toContainText('8–12 min');
+  await expect(preview).not.toContainText(/0 (working sets|sets|exercises|movements)|Full V10 base/);
+  await expect(preview.getByRole('button', { name: 'Start recovery' })).toBeEnabled();
 });

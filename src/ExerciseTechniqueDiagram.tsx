@@ -1,10 +1,44 @@
 import { useId } from 'react';
 
-export type TechniqueDiagram = 'overhead-slam' | 'forward-throw' | 'drop-jump' | 'leg-press' | 'hip-thrust';
+export type TechniqueDiagram = 'overhead-slam' | 'forward-throw' | 'drop-jump' | 'leg-press' | 'hip-thrust' | 'machine-press' | 'db-bench' | 'pulldown';
 
 /** Original direction schematics, not a photograph, diagnostic or full technique model. */
 export function ExerciseTechniqueDiagram({ variant }: { variant: TechniqueDiagram }) {
   const marker = `technique-arrow-${useId().replace(/:/g, '')}`;
+  if (variant === 'machine-press' || variant === 'db-bench' || variant === 'pulldown') {
+    const bench = variant === 'db-bench', pull = variant === 'pulldown';
+    const cue = bench ? 'With shoulders supported, press the dumbbells above the chest. Keep wrists stacked over elbows.'
+      : pull ? 'Draw the bar toward the upper chest, elbows down. Keep the torso steady.'
+      : 'Keep your back against the pad. Press the handles forward at chest height.';
+    return <figure className="technique-diagram">
+      <svg viewBox="0 0 340 142" role="img" aria-label={cue}>
+        <g className="technique-diagram__body" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M155 66H183M174 57L183 66 174 75" className="technique-diagram__direction" />
+          {[false,true].map(end => <g key={String(end)} transform={end ? 'translate(183 0)' : undefined}>
+            {bench ? <>
+              <path className="technique-diagram__surface" d="M10 92H103M30 92V130M87 92V130" />
+              <circle cx="23" cy="79" r="9" />
+              <path d="M34 79H84L119 76 129 128H144" />
+              <path d={end ? 'M42 79L47 50 49 23' : 'M42 79L65 86V56'} />
+              <path className="technique-diagram__direction" d={end ? 'M39 22H59M39 16V28M59 16V28' : 'M55 55H75M55 49V61M75 49V61'} />
+            </> : pull ? <>
+              <circle cx="76" cy="45" r="9" />
+              <path className="technique-diagram__surface" d="M45 95H107M77 95V130" />
+              <path d="M76 55V88M76 88L55 103V131H45M76 88L97 103V131H107" />
+              <path d={end ? 'M36 58L44 83 63 60H89L108 83 116 58' : 'M36 14L47 40 63 60H89L105 40 116 14'} />
+              <path className="technique-diagram__direction" d={end ? 'M22 58H130M76 58V4' : 'M22 14H130M76 14V4'} />
+            </> : <>
+              <path className="technique-diagram__surface" d="M31 25V99H87M58 99V129" />
+              <circle cx="45" cy="29" r="9" />
+              <path d="M45 39V90H90L100 130H115" />
+              <path d={end ? 'M45 49L79 54 113 50' : 'M45 49L35 66 64 51'} />
+              <path className="technique-diagram__direction" d={end ? 'M113 38V62' : 'M64 39V63'} />
+            </>}
+          </g>)}
+        </g>
+      </svg><figcaption>{cue}</figcaption>
+    </figure>;
+  }
   if (variant === 'hip-thrust' || variant === 'leg-press') {
     const press = variant === 'leg-press';
     const cue = press ? 'Keep hips against the seat. Press through the full foot and keep knees soft.'

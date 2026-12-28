@@ -159,3 +159,5 @@
  .day-cover__actions .btn.day-cover__start { padding:8px; font-size:.875rem; }
  .day-cover__actions svg { display:none; }
 }
+.day-cover .calendar-highlights { margin: 0 0 12px; text-align:left; }
+.day-cover .calendar-highlights p { font-size:.875rem; line-height:1.45; color:inherit; margin:4px 0; }

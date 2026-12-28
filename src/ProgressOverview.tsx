@@ -174,6 +174,9 @@ export function ProgressOverview({ volleyballBlock = false, sessions, activities
             ? jumpPoints.length ? 'One test day recorded. Your next test builds the trend.' : jump ? 'Add another test to compare this month.' : 'Record a baseline. Your progress begins with a measured jump.'
             : weight.points.length ? 'Weekly trends need at least 3 check-in days spread across the week.' : 'Your profile weight is a starting point. Log a check-in to begin your trend.'}</p></div>}
       </div>
+      {metric === 'strength' && selectedStrength?.reference && <p className="progress-chart-caption">
+        Training reference · {selectedStrength.reference}<br />The trend above groups comparable sets across days.
+      </p>}
       {metric === 'strength' && selectedStrength && <details className="strength-explanation">
         <summary>Why this set?{selectedStrength.equipmentLabel ? ' · ' + selectedStrength.equipmentLabel : ''}</summary>
         <p>Progress uses the most common rep and effort combination from the latest day{selectedStrength.unit === 'reps' ? ' at a fixed added load' : ''}. It shows the best matching set each day. Unknown effort may be used when an exact match is missing.</p>

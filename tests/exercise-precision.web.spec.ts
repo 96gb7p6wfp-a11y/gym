@@ -32,7 +32,7 @@ for (const [name, movement, diagram] of [
     // produce a broken-image box, including when the media cache is unavailable.
     const broken = await guide.locator('img').evaluateAll(images => images.some(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth === 0));
     expect(broken).toBe(false);
-    await expect(guide.getByRole('link', { name: 'YouTube Demonstration', exact: true })).toHaveAttribute('href', /youtube\.com\/results\?search_query=/);
+    await expect(guide.getByRole('link', { name: 'Search YouTube · unreviewed', exact: true })).toHaveAttribute('href', /youtube\.com\/results\?search_query=/);
     await expect(guide).toContainText('results have not been reviewed');
     await page.context().setOffline(true);
     await expect(guide.locator('svg').and(guide.getByRole('img', { name: diagram }))).toBeVisible();

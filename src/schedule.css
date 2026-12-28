@@ -26,3 +26,6 @@
 .calendar-summary { display:grid; padding:0; list-style:none; font-size:.875rem; margin:12px 0; color:var(--ink); }
 .calendar-summary li { display:grid; grid-template-columns:40px 1fr; gap:8px; border-top:1px solid var(--line); padding:10px 0; }
 .calendar-fields input[type=checkbox] { width:20px; min-height:20px; display:inline; margin:0 6px 0 0; accent-color:var(--accent); }
+.calendar-change { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:.9rem; line-height:1.45; }
+.calendar-change button { flex-shrink:0; }
+.calendar-summary .calendar-week-label { display:block; font-size:.875rem; color:var(--sub); }

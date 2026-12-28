@@ -86,3 +86,38 @@ test('starter plan uses explicitly selected weekdays, preserving defaults for ol
   assert.deepEqual(weekdays(),[0,2,4]);
   assert.deepEqual(weekdays([1,3,6]),[1,3,6]);
 });
+
+test('one-off disruptions overlay just the affected dates, including exam weeks across DST', async () => {
+  const { courtAt, nearMatch, schoolWeek } = await import('../src/athlete-calendar.ts');
+  const calendar = initialCalendar();
+  calendar.minutes = 60;
+  calendar.secondPractice = { startTime: '16:00', endTime: '18:30' };
+  calendar.peTime = '10:15';
+  calendar.peDays = [4];
+  calendar.changes = [
+    { date: '2026-03-24', kind: 'cancelled' },
+    { date: '2026-03-23', kind: 'missed' },
+    { date: '2026-03-26', kind: 'match', startTime: '14:30' },
+    { date: '2026-03-29', kind: 'exam' },
+  ];
+  const base = arrangeAthleteWeek(createV12VolleyballMasterPlan(), calendar);
+  const settings = {version:1, revision:'10', eliteV12:true, athleteCalendar:calendar,
+    startDate:'2026-03-16', matchWeeks:[], clearance:{ impact:'cleared', heavyLifting:'cleared' }} as const;
+  const before = JSON.stringify(base);
+  const week = resolveMasterProgramPlan(base, {...settings, matchWeeks:[]}, '2026-03-25');
+  assert.equal(week[0].kind, 'recovery');
+  assert.equal(week[1].kind, 'recovery');
+  assert.equal(week[3].kind, 'sport');
+  assert.equal(week[3].startTime, '14:30');
+  assert.ok(nearMatch(calendar, '2026-03-25'));
+  assert.ok(week[2].exercises.reduce((n,x)=>n+x.sets,0) < base[2].exercises.reduce((n,x)=>n+x.sets,0));
+  assert.equal(week[4].extraSession, undefined);
+  assert.equal(courtAt(calendar, '2026-03-24', calendar.practice), undefined);
+  assert.equal(courtAt(calendar, '2026-03-27', calendar.practice)?.startTime, '16:00');
+  assert.equal(courtAt(calendar, '2026-03-31', calendar.practice)?.startTime, '20:00');
+  assert.equal(calendarMinutes(calendar,0,'2026-03-23'),30);
+  assert.equal(calendarMinutes(calendar,0,'2026-03-30'),60);
+  assert.equal(schoolWeek(calendar, '2026-03-22'),false);
+  assert.equal(resolveMasterProgramPlan(base, {...settings, matchWeeks:[]}, '2026-03-30')[0].kind,'strength');
+  assert.equal(JSON.stringify(base),before);
+});

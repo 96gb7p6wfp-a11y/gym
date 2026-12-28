@@ -1,3 +1,6 @@
+import { needsMachineLabel } from './exercise-library';
+import type { Coaching } from './adaptive-coach';
+import { readinessOptions } from './pre-workout';
 import type { FocusedExercise } from './FocusedWorkout';
 import type { PreviousPerformance } from './history-cache';
 import { formatPreviousSet } from './previous-performance';
@@ -26,7 +29,8 @@ const guidance = {
   technique: 'Baseline week. Rehearse the lower end of the range.',
 };
 
-export function SetCoach({ exercise, index, prior, onPain }: {
+export function SetCoach({ exercise, index, prior, onPain, coaching }: {
+  coaching?: Coaching;
   exercise: FocusedExercise; index: number; prior: PreviousPerformance | null; onPain?: PainAction;
 }) {
   const log = exercise.logs[index];
@@ -40,6 +44,9 @@ export function SetCoach({ exercise, index, prior, onPain }: {
   </div>;
   if (!target) return null;
   const { kg, reps, reason } = target;
+  const factors: string[] = readinessOptions.filter(([key]) => coaching?.flags?.includes(key)).map(([,label]) => label);
+  if (coaching?.matchSoon) factors.push('Match nearby');
+  else if (coaching?.volleyballSoon) factors.push('Practice within 24 h');
   const manual = ['manual', 'planned'].includes(log.inputSources?.kg ?? '') && kg !== log.kg
     || log.inputSources?.reps === 'manual' && reps !== log.reps;
   const last = exercise.logs.slice(0, index).reverse().find(row => row.done);
@@ -52,13 +59,15 @@ export function SetCoach({ exercise, index, prior, onPain }: {
   const action = quality ? 'Quality' : down ? '↓ Ease off' : up ? '↑ Progress'
     : reason === 'baseline' ? 'Baseline' : reason === 'planned' ? 'Planned'
     : reason === 'last' && delta ? 'Last set' : '→ Maintain';
-  const load = exercise.mode === 'weight' ? kg == null ? 'Find load' : kg + ' kg'
+  const load = exercise.mode === 'weight' ? kg == null ? 'Find load' : kg + (exercise.loadBasis ? ' kg / hand' : ' kg')
     : exercise.mode === 'bodyweight' && !exercise.quantityUnit ? kg ? '+' + kg + ' kg' : 'Bodyweight' : '';
   const work = exercise.mode === 'timed' || reps == null ? exercise.target : reps + (exercise.quantityUnit ? ' m' : ' reps');
   const duration = exercise.mode === 'timed';
-  const difference = delta ? (delta > 0 ? '+' : '') + delta + ' kg'
-    : repDelta ? (repDelta > 0 ? '+' : '') + repDelta + ' reps'
-    : exercise.measurement ? 'Measure if available' : duration ? 'Hold with control' : 'Same target';
+  const difference = [
+    delta && (delta > 0 ? '+' : '') + delta + ' kg',
+    repDelta && (repDelta > 0 ? '+' : '') + repDelta + (Math.abs(repDelta) === 1 ? ' rep' : ' reps'),
+  ].filter(Boolean).join(' · ') || (exercise.measurement ? 'Measure if available' : duration ? 'Hold with control' : 'Same target');
+  const verify = needsMachineLabel(exercise);
   const reserve = exercise.targetRir != null ? 'RIR ' + exercise.targetRir : exercise.targetRpe ? !duration && exercise.mode === 'weight' ? 'RIR ' + (10 - exercise.targetRpe) : 'RPE ' + exercise.targetRpe
     : quality ? 'Stop before fatigue' : 'RIR 2';
   const note = reason === 'last' && last?.kg != null && kg !== last.kg
@@ -75,19 +84,23 @@ export function SetCoach({ exercise, index, prior, onPain }: {
       <strong>{reserve}</strong>
     </div>
     {previous && prior ? <div className="set-coach__prior">
-      <span>Previous · {prior.session.date}</span>
+      <span>Previous · {prior.session.date} · set {ordinal}{verify ? ' · verify setup' : exercise.equipmentLabel && ' · ' + exercise.equipmentLabel}</span>
       <strong>{previous}{prior.log.rir != null && ' · RIR ' + prior.log.rir}</strong>
     </div> : <span className="set-coach__hint">{kg == null && exercise.mode === 'weight'
       ? 'Try a light weight. Stop with ' + (exercise.targetRir ?? 2) + ' good reps left. Enter 0 for no load.'
       : 'No comparable set yet'}</span>}
+    {factors.length > 0 && <span className="set-coach__hint">{coaching?.dose === 'lighter' ? 'Lighter' : 'Today'} · {factors.join(' · ')}</span>}
+    {previous && (delta !== 0 || repDelta !== 0) && <span className="set-coach__hint">{difference} · {note}</span>}
     <div className="dose-more">
       <details>
         <summary>{manual && !log.done ? 'Manual entry kept' : 'Why this target?'}</summary>
-        <span className="set-coach__why">{note}</span>
+        {(!previous || (!delta && !repDelta)) && <span className="set-coach__why">{note}</span>}
+        {last && !quality && <span>Last today · {formatPreviousSet(exercise, last)}{last.rir != null && ' · RIR ' + last.rir}{last.formBreak && ' · form broke down'}</span>}
+        {!quality && <span>Too hard? Reduce one step or stop earlier. Too easy? Record your actual reserve before adding weight.</span>}
         <span>{exercise.logs.length} {exercise.logs.length === 1 ? 'set' : 'sets'} × {exercise.target}{exercise.perSide && ' / side'} · {reserve}</span>
         <span>RIR means the number of good reps you could still do.</span>
         {previous && prior && <>
-          <span>Compared with working set {ordinal} on the same setup · {difference}</span>
+          <span>Compared with working set {ordinal} {verify ? '· setup unconfirmed' : 'on the same setup'} · {difference}</span>
           {prior.exercise.logs.map((row, i) => row.done && <span key={row.id}>Set {(row.originalSetIndex ?? i) + 1} · {formatPreviousSet(exercise, row)}{row.rir != null && ' · RIR ' + row.rir}</span>)}
         </>}
         {!quality && exercise.cue && <span className="set-coach__cue">{exercise.cue}</span>}

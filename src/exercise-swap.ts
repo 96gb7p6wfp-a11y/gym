@@ -18,7 +18,17 @@ function blockSeconds(row: PlanExercise, sets: number) {
 
 /** One setup minute per exercise, work plus rests between sets. Never change a saved budget. */
 export function estimateWorkoutMinutes(rows: PlanExercise[]) {
-  const seconds = rows.reduce((total, row) => total + 60 + blockSeconds(row, row.sets), 0);
+  let seconds = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i], next = rows[i + 1], pair = row.superset;
+    if (pair?.order === 1 && next?.superset?.id === pair.id && next.superset.order === 2) {
+      const rounds = Math.min(row.sets, next.sets, pair.rounds ?? Infinity);
+      seconds += 120 + row.sets * workSeconds(row) + next.sets * workSeconds(next)
+        + Math.max(0, rounds - 1) * pair.restAfterRound + 15 * rounds
+        + (row.sets - rounds) * row.rest + (next.sets - rounds) * next.rest;
+      i++;
+    } else seconds += 60 + blockSeconds(row, row.sets);
+  }
   return Math.min(600, Math.max(1, Math.ceil(seconds / 60) || 1));
 }
 

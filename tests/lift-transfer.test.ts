@@ -119,3 +119,12 @@ test('file verification ignores export time only and detects different lifts or 
   assert.equal(backupMatches(client.exportBackup(), original), false);
   assert.equal(port.getItem(STORAGE_KEY), bytes);
 });
+
+test('dumbbell units require opt-in and convert every working set exactly once', () => {
+  const text = strong.replace('Barbell','Dumbbell') + '\n' + strong.split('\n')[1].replace('Barbell','Dumbbell').replace(',1,50,',',2,45,');
+  for (const basis of ['unknown','each','pair'] as const) {
+    const lift = previewLifts(text, [], 'kg', basis).sessions[0].exercises[0];
+    assert.equal(lift.loadBasis,basis === 'unknown' ? undefined : 'per-hand');
+    assert.deepEqual(lift.logs.map(log=>log.kg),basis === 'pair' ? [25,22.5] : [50,45]);
+  }
+});

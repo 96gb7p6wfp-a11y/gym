@@ -121,3 +121,60 @@ test('after a rejected set, scrolling the guide to the old button position still
   await expect(page.locator('[data-sonner-toast]:visible')).toHaveCount(0);
   expect((await read(page)).exercises[0].logs.every(log => !log.done)).toBe(true);
 });
+
+test('first set reference is consistent on Today, Progress and the coached lift',async ({page}) => {
+  await seed(page);
+  await expect(page.getByLabel('Set recommendation')).toContainText('57.5 kg × 4');
+  await expect(page.getByLabel('Set recommendation')).toContainText('Lighter day');
+  for (const tab of ['Today','Progress']) {
+    await page.getByRole('tab',{name:tab,exact:true}).tap();
+    await expect(page.getByText(/Set 1 · 2026-11-02 · 57.5 kg × 4/).first()).toBeVisible();
+  }
+});
+
+test.describe('new gym user', () => {
+  test.use({ storageState:{cookies:[],origins:[]} });
+  test('fast start, repeat with rapid touches, swap and read the guide without leaving Setline', async ({page}) => {
+    await page.clock.install({ time:new Date('2026-12-28T15:15:00Z') });
+    await page.goto('/');
+    const tap = (label:string) => button(page,label).tap();
+    for (const action of ['Continue','Continue','Start training','Start workout','Fit and warmed up · Start']) await tap(action);
+    await page.getByRole('textbox',{name:'Leg Press set 1 weight in kilograms'}).fill('35');
+    for (const name of ['Complete Leg Press set 1','Repeat Leg Press set 2 at 35 kg for 8 reps']) {
+      const current = button(page,name);
+      await expect(current).toBeInViewport({ratio:1});
+      const box = (await current.boundingBox())!;
+      for(let i=0;i<2;i++) await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
+      const session = await read(page);
+      expect(session.exercises[0].logs.filter(row=>row.done)).toHaveLength(name.startsWith('Repeat')?2:1);
+      expect(session.exercises[1].logs.every(row=>!row.done && !row.formBreak && row.reps===8)).toBe(true);
+      await page.waitForTimeout(500);
+    }
+    await tap('Replace Machine Chest Press');
+    await page.getByPlaceholder('Search exercises').fill('db bench');
+    await tap('Select Dumbbell Bench Press');
+    await tap('Replace exercise');
+    await expect(page.getByRole('heading',{name:'Dumbbell Bench Press',exact:true}).first()).toBeVisible();
+    await page.locator('.exercise-guide__trigger').first().tap();
+    await expect(page.getByRole('img',{name:/shoulders supported/})).toBeVisible();
+    await expect(page.getByRole('link',{name:/Search YouTube/})).toHaveAttribute('href',/results/);
+  });
+});
+
+test('skip and restore have separate hit areas and restoring immediately allows completion', async ({page}) => {
+  await seed(page);
+  await button(page,'Quick Log').tap();
+  await button(page,'Complete Hack Squat set 1').tap();
+  await button(page,'Skip rest').tap();
+  const skip = button(page,'Skip set 2');
+  await skip.scrollIntoViewIfNeeded();
+  const from = (await skip.boundingBox())!;
+  await skip.tap();
+  const restore = button(page,'Restore set 2');
+  const to = (await restore.boundingBox())!;
+  expect(Math.hypot(to.x-from.x,to.y-from.y)).toBeGreaterThan(30);
+  await restore.tap();
+  await expect(button(page,'Complete Hack Squat set 2')).toBeEnabled();
+  await button(page,'Complete Hack Squat set 2').tap();
+  expect((await read(page)).exercises[0].logs.every(log => log.done)).toBe(true);
+});
