@@ -1,0 +1,23 @@
+Category,Setline before,Setline after,Reason,Hevy,Strong,Fitbod,Boostcamp,Gymshark Training,Alpha Progression,RP Hypertrophy,JEFIT,TrainHeroic,FitNotes,Finding
+Onboarding,5,7,Volleyball discovery and weekday choices help. The specialist setup still requires multiple decisions.,Unverified,Unverified,6,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,S07
+Visual finish,7,7,The active lift has a clear focal point. Full-width secondary actions still compete below it.,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,S56
+Navigation,5,6,"Direct jumps and clearer week labels help. Training, programme and settings remain split.",Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,S26
+Workout logging,6,8,"The common case fits on one screen with corrections and add, skip and restore nearby.",8,8,7,7,Unverified,8,Unverified,7,7,7,S22
+Tap efficiency,6,7,Repeat remains one tap. Review is justified for risky entries. Measured speed is mixed.,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,S06
+Search & swaps,4,8,Shorthand search works and reviewed replacements retain constraints. Time estimates are conservative.,7,Unverified,8,Unverified,Unverified,7,Unverified,7,8,Unverified,S13
+Rest timers,7,8,A final set ends without an empty timer. Recovery across tabs still requires an explicit action.,9,8,Unverified,8,Unverified,7,Unverified,8,7,7,S47
+Workout advice,6,7,"A readable dose, comparable set and expandable rationale. First loads still need athlete judgement.",7,Unverified,8,7,Unverified,8,8,7,Unverified,Unverified,S24
+Progressive overload,6,7,Warm-ups and flagged typos no longer advance the tested progression. Longitudinal accuracy remains unverified.,7,Unverified,7,7,Unverified,9,8,7,Unverified,Unverified,S01
+Personalisation,5,7,"Practice, PE, study and duration are configurable within a constrained weekly model.",7,Unverified,8,8,Unverified,9,8,8,7,Unverified,S09
+Recovery & fatigue,6,8,The reduced dose survived preparation and replacement. No objective sleep sensing was tested.,Unverified,Unverified,8,Unverified,Unverified,Unverified,8,7,8,Unverified,S03
+History,6,7,"Working sets, warm-ups and comparison dates are separate. Trend and top-set roles still need alignment.",8,8,7,8,Unverified,7,Unverified,8,7,8,S10
+Progress visuals,6,6,"Better access and handoff, with limited change to visual analysis.",8,8,Unverified,7,Unverified,8,Unverified,7,7,7,S51
+Demonstrations,4,5,Two important local diagrams improved guidance. The catalogue still lacks uniform reviewed demonstrations.,8,7,9,6,Unverified,9,8,8,Unverified,Unverified,S16
+Programme flexibility,6,7,"Batch selection, unavailable moves and linked rest improved. Advanced set sequences remain manual.",8,8,8,9,Unverified,8,8,8,8,7,S52
+Motivation,5,5,The effort recap gives direction. No retention or long-term adherence evidence.,8,Unverified,7,7,Unverified,Unverified,Unverified,7,8,Unverified,S49
+Error handling,3,8,The original P0 and tested typo paths are guarded. Reasonable but incorrect entries remain possible.,Unverified,Unverified,7,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,S01
+Offline reliability,8,8,"A primed offline tab reopened, amended and saved. Device eviction and true OS termination were not tested.",Unverified,Unverified,7,Unverified,Unverified,8,Unverified,Unverified,Unverified,Unverified,S44
+Accessibility¹,6,6,"Larger touch targets and text labels help. No VoiceOver, Dynamic Type or contrast certification.",Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,S34
+Mobile layout,5,7,The primary 390 px case and narrow rest case improved. The physical keyboard remains unverified.,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,Unverified,S45
+Export & backup,5,7,"Flat export, CSV intake and verified file restore improve portability. No automatic external backup.",8,8,Unverified,Unverified,Unverified,8,Unverified,Unverified,Unverified,8,S12
+Perceived intelligence,5,7,"Setline links schedule, recovery and work in the tested scenarios. Load conventions and timing still need context.",7,Unverified,7,Unverified,Unverified,8,8,7,Unverified,Unverified,S02
