@@ -116,7 +116,7 @@ export function ProgressOverview({ volleyballBlock = false, sessions, activities
     { metric: 'weight', title: 'Body weight', value: primaryWeight === null ? '—' : `${number(primaryWeight)} kg`,
       note: weight.change30Days !== null ? `${signed(weight.change30Days)} kg in weekly averages` : weightSource },
     { metric: 'strength', title: 'Matched-rep load', value: selectedStrength ? `${number(selectedStrength.latest.value)} ${selectedStrength.unit}` : '—',
-      note: selectedStrength ? `${selectedStrength.name} · ${selectedStrength.recordedDays} recorded days` : 'Log comparable sets on two days' },
+      note: selectedStrength ? `${selectedStrength.name} · ${selectedStrength.recordedDays} recorded ${selectedStrength.recordedDays === 1 ? 'day' : 'days'}` : 'Log comparable sets on two days' },
   ];
 
   return <section className="progress-overview progress-native" aria-label="Progress overview">
@@ -218,7 +218,7 @@ export function ProgressOverview({ volleyballBlock = false, sessions, activities
       {weight.weeklyAverage !== null && <div className="progress-consistency" aria-label="Weekly body weight"><span><strong>Weekly body-weight average</strong><small>{weight.weeklyDays} recorded days · single-day changes can be fluid or normal variation</small></span><b>{number(weight.weeklyAverage)} kg</b></div>}
       <div className="progress-consistency" aria-label="Training consistency">
         <span><strong>Gym days recorded</strong><small>{coachPeriodLabel(period)} · {consistency.gymSessions} gym{athleteMode ? ` · ${consistency.volleyballRecords} volleyball records` : ' workouts logged'}</small></span>
-        <b>{consistency.gymDays ? `${consistency.gymDays} days` : '—'}</b>
+        <b>{consistency.gymDays ? `${consistency.gymDays} ${consistency.gymDays === 1 ? 'day' : 'days'}` : '—'}</b>
       </div>
     </div>
     <CoachNote sessions={sessions} activities={activities} performance={performance} endDate={today}/>

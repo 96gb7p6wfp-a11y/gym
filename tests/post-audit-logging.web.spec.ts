@@ -107,3 +107,17 @@ test('warm-ups stay separate, feedback is correctable, original order survives s
   await button(page,'Finish workout').tap();
   await expect(page.getByLabel('Unchecked sets')).toContainText('Hack Squat · Sets 2, 3');
 });
+
+test('after a rejected set, scrolling the guide to the old button position still opens help', async ({page}) => {
+  await seed(page);
+  await page.getByLabel('Hack Squat set 1 weight in kilograms').fill('');
+  const complete = button(page, 'Complete Hack Squat set 1');
+  const help = button(page, 'Exercise details for Hack Squat');
+  await complete.evaluate(el => el.scrollIntoView({block:'center',behavior:'instant'}));
+  await complete.tap();
+  await help.evaluate(el => el.scrollIntoView({block:'center',behavior:'instant'}));
+  await help.tap();
+  await expect(page.locator('.exercise-guide-sheet')).toBeVisible();
+  await expect(page.locator('[data-sonner-toast]:visible')).toHaveCount(0);
+  expect((await read(page)).exercises[0].logs.every(log => !log.done)).toBe(true);
+});

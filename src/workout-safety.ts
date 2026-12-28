@@ -35,6 +35,15 @@ export function retargetedTap(first: Tap | undefined, next: Tap) {
 export function protectWorkoutTaps() {
   let last: Tap | undefined;
   let down: Tap | undefined;
+  let previousScroll = 0;
+  function repeated(event: MouseEvent, next: Tap) {
+    // A guide can scroll into the position of a rejected completion. Opening
+    // this read-only sheet must not be suppressed after a deliberate scroll.
+    // Mutations stay protected even when the app itself scrolled the page.
+    if (event.target instanceof Element && event.target.closest('.exercise-guide__trigger')
+        && Math.abs(window.scrollY - previousScroll) > 44) return false;
+    return retargetedTap(last, next);
+  }
   function describe(event: MouseEvent) {
     const node = event.target instanceof Element ? event.target.closest('button,input,summary,label,select,a,[role=button],[role=checkbox]') : null;
     const owner = node?.closest('[data-set-key]')?.getAttribute('data-set-key') ?? '';
@@ -43,7 +52,7 @@ export function protectWorkoutTaps() {
   }
   function start(event: PointerEvent) {
     down = describe(event);
-    if (retargetedTap(last, down)) event.preventDefault();
+    if (repeated(event, down)) event.preventDefault();
   }
   function activate(event: MouseEvent) {
     // Assistive, keyboard and label-forwarded clicks have no pointer detail.
@@ -51,11 +60,12 @@ export function protectWorkoutTaps() {
     const next = describe(event);
     const changed = down && down.action !== next.action && next.at - down.at < 1000;
     down = undefined;
-    if (changed || retargetedTap(last, next)) {
+    if (changed || repeated(event, next)) {
       event.preventDefault();
       event.stopImmediatePropagation();
     } else {
       const inWorkout = event.target instanceof Element && event.target.closest('.focused-complete-set,.quick-set__complete,.focused-workout [role=checkbox],.focused-workout .set-actions,.rest-floating,.rest-finished');
+      previousScroll = window.scrollY;
       last = inWorkout ? next : undefined;
     }
   }
