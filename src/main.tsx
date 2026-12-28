@@ -7,6 +7,7 @@ import './native-system.css';
 import './native-shell.css';
 import './mobile-interactions.css';
 import './adaptive-layout.css';
+import './active-training.css';
 import { initializeInputModality } from './mobile-interactions';
 import { initializeAppearance } from './theme';
 

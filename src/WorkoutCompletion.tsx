@@ -3,6 +3,7 @@ import { Check } from 'lucide-react';
 import { completedSets, estimatedCalories as loggedVolume, sessionDuration } from './domain';
 import { formatWorkoutDuration, getWorkoutAchievements } from './workout-achievements';
 import type { ReportSession } from './weekly-report';
+import { effortRecap } from './training-recap';
 import './workout-completion.css';
 
 export interface WorkoutCompletionProps {
@@ -31,6 +32,7 @@ export function WorkoutCompletion({ session, sessions, onDone, onStretch, cooldo
     : session.kind === 'sport' ? 'Refuel, rehydrate and keep extra jumps light if your legs feel heavy.'
       : 'Refuel and hydrate before your next session.';
   const { highlight, newRecordCount } = achievements;
+  const recap = effortRecap(session);
 
   return <section className="workout-completion" aria-label="Workout complete summary" data-has-records={newRecordCount > 0}>
     <div className="workout-completion__result field-surface">
@@ -44,7 +46,12 @@ export function WorkoutCompletion({ session, sessions, onDone, onStretch, cooldo
         {newRecordCount > 0 && <div className="workout-completion__metric--record" role="group" aria-label="New personal records"><strong>{number(newRecordCount)}</strong><span>{newRecordCount === 1 ? 'Personal record' : 'Personal records'}</span></div>}
       </div>
     </div>
-    {highlight && <div className="workout-completion__highlight" aria-label="Today’s highlight">
+    {recap && <div className="workout-completion__highlight" aria-label="Effort review">
+      <span>{recap.title} · effort review</span><strong>{recap.result}</strong>
+      <small>{recap.reason}</small>
+      <p className="workout-completion__comparison"><b>Next time · </b>{recap.next}</p>
+    </div>}
+    {!recap && highlight && <div className="workout-completion__highlight" aria-label="Today’s highlight">
       <span>Today’s highlight</span><h3>{highlight.name}</h3><strong>{highlight.valueLabel}</strong>
       <small>{highlight.label}</small>
       {achievements.comparison && <p className="workout-completion__comparison">{achievements.comparison}</p>}
@@ -53,6 +60,7 @@ export function WorkoutCompletion({ session, sessions, onDone, onStretch, cooldo
     <p className="workout-completion__cue">{cue}</p>
     {(volume > 0 || achievements.records.length > 0) && <details className="workout-completion__details">
       <summary>Performance notes</summary>
+      {recap && highlight && <p className="small-note">Recorded highlight · {highlight.name} · {highlight.valueLabel}. Progress compares matched sets, which may have a different load.</p>}
       {volume > 0 && <div className="workout-completion__volume"><span>Logged load-volume</span><strong>{number(volume)}<small>kg logged</small></strong></div>}
       {achievements.records.length > 0 && <ul className="workout-completion__achievements" aria-label="Recorded performances">
         {achievements.records.map(record => <li key={record.identity} data-achievement={record.status}>

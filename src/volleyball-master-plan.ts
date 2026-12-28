@@ -1,3 +1,4 @@
+import { AthleteCalendarSchema } from './athlete-calendar.ts';
 import { elitePhase } from './elite-program.ts';
 import { createV12VolleyballMasterPlan, createV10VolleyballMasterPlan, createV11VolleyballMasterPlan, resolveV10Plan, v10Readiness, v10Phase } from './volleyball-v10-plan.ts';
 export { createV10VolleyballMasterPlan } from './volleyball-v10-plan.ts';
@@ -16,6 +17,7 @@ export const MasterProgramSettingsSchema = z.object({
   version: z.literal(1),
   revision: z.enum(['8.1', '13.1', '9', '10']).optional(),
   eliteV12: z.literal(true).optional(),
+  athleteCalendar: AthleteCalendarSchema.optional(),
   adaptiveV11: z.literal(true).optional(),
   v10EffectiveDate: dateSchema.optional(),
   v9EffectiveDate: dateSchema.optional(),
@@ -801,6 +803,13 @@ export function masterJumpContacts(plan: Pick<PlanDay, 'exercises'>, session?: {
 }
 
 export function masterScheduledEvents(settings: MasterProgramSettings | undefined, date: string) {
+  if (settings?.eliteV12 && settings.athleteCalendar && date >= settings.startDate) {
+    const day = (new Date(date).getUTCDay() + 6) % 7;
+    return [
+      ...(settings.athleteCalendar.peDays.includes(day) ? [{ name: 'School PE', detail: 'Log actual PE separately. Choose a lighter day after heavy jumping.' }] : []),
+      ...(settings.athleteCalendar.studyDays.includes(day) ? [{ name: 'Study day', detail: '30-minute gym window suggested. Adjust it before you start.' }] : []),
+    ];
+  }
   if (settings?.revision === '10') return date >= settings.startDate && new Date(date).getUTCDay() === 5
     ? [{ name: 'School PE', detail: 'Log actual PE minutes and intensity separately from volleyball.' }] : [];
   if (!settings || (!getMasterProgramWeek(settings.startDate, date) && !(settings.revision === '9' && date >= settings.startDate))) return [];

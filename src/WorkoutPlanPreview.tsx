@@ -19,6 +19,7 @@ import { findComplexPair } from './training-flow';
 import './workout-plan-preview.css';
 
 export interface WorkoutPlanPreviewProps {
+  availableEquipment?: readonly string[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   plan: PlanDay;
@@ -38,7 +39,7 @@ export interface WorkoutPlanPreviewProps {
 }
 
 /** This editor only changes the selected day's plan. It never creates a session. */
-export function WorkoutPlanPreview({ open, onOpenChange, plan, dayLabel, warmup, disabled = false, onChange, onStart, previous, prescription: suppliedPrescription, onReviewProgram, onReviewGuidance, onReviewReset, basePlan, sourceInfo, onReviewV9Draft }: WorkoutPlanPreviewProps) {
+export function WorkoutPlanPreview({ availableEquipment, open, onOpenChange, plan, dayLabel, warmup, disabled = false, onChange, onStart, previous, prescription: suppliedPrescription, onReviewProgram, onReviewGuidance, onReviewReset, basePlan, sourceInfo, onReviewV9Draft }: WorkoutPlanPreviewProps) {
   const [menuKey, setMenuKey] = useState<string | null>(null);
   const [guide, setGuide] = useState<PlanExercise | null>(null);
   const [editor, setEditor] = useState<PlanExercise | null>(null);
@@ -178,7 +179,7 @@ export function WorkoutPlanPreview({ open, onOpenChange, plan, dayLabel, warmup,
               return <li key={exercise.key} className={`plan-preview__exercise${complex?.first.key === exercise.key ? ' plan-preview__exercise--complex' : ''}`}>
               <button type="button" className="plan-preview__exercise-main" aria-label={`Exercise details for ${exercise.name}`} aria-haspopup="dialog" onClick={event => { rowTrigger.current = event.currentTarget; setGuide(exercise); }}>
                 <span className="plan-preview__number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
-                <span className="plan-preview__exercise-copy">{exercise.section && exercise.section !== workingExercises[index - 1]?.section && <span className="plan-preview__section">{exercise.section}</span>}<strong>{exercise.name}</strong><span className="plan-preview__dose">{exercise.sets} × {exercise.target}{exercise.perSide ? ' / side' : ''}{exercise.defaultKg != null ? ` · ${exercise.defaultKg} kg` : ''} · {restLabel(exercise)}{exercise.targetRir != null ? ` · RIR ${exercise.targetRir}` : ''}</span>
+                <span className="plan-preview__exercise-copy">{exercise.section && exercise.section !== workingExercises[index - 1]?.section && <span className="plan-preview__section">{exercise.section}</span>}<strong>{exercise.name}</strong><span className="plan-preview__dose">{exercise.sets} × {exercise.target}{exercise.perSide ? ' / side' : ''}{exercise.defaultKg != null ? ` · ${exercise.defaultKg} kg${exercise.loadBasis === 'per-hand' ? ' per hand' : ''}` : ''} · {restLabel(exercise)}{exercise.targetRir != null ? ` · RIR ${exercise.targetRir}` : ''}</span>
                   {exercise.superset ? <span className="plan-preview__pair">Superset {exercise.superset.label}</span>
                     : /complex pair/i.test(exercise.group) && <span className="plan-preview__pair">{exercise.group}</span>}
                   {exercise.equipmentLabel && <span className="plan-preview__equipment">{exercise.equipmentLabel}</span>}
@@ -219,7 +220,7 @@ export function WorkoutPlanPreview({ open, onOpenChange, plan, dayLabel, warmup,
                 const value = event.target.value === '' ? Number.NaN : Number(event.target.value);
                 setEditor({ ...editor, prescribedDistanceM: value, target: event.target.value === '' ? '' : `${event.target.value} m` });
               }} /></label> : <label className="field-label">{editor.quantityUnit === 'm' ? 'Distance target · metres' : editor.mode === 'timed' ? 'Time target' : 'Reps / time'}<input maxLength={60} value={editor.target} autoComplete="off" onChange={event => setEditor({ ...editor, target: event.target.value })} /></label>}
-              {editor.mode !== 'timed' && !editor.measurement && editor.quantityUnit !== 'm' && <label className="field-label">Planned weight · kg<DecimalWeightInput value={editor.defaultKg ?? null} label={`${editor.name} planned weight in kilograms`} placeholder={editor.mode === 'bodyweight' ? 'BW' : 'Optional'} onValidityChange={setWeightValid} onChange={(value, valid) => { setEditor({ ...editor, defaultKg: value }); setWeightValid(valid); }} /></label>}
+              {editor.mode !== 'timed' && !editor.measurement && editor.quantityUnit !== 'm' && <label className="field-label">Planned weight · kg{editor.loadBasis === 'per-hand' && ' per hand'}<DecimalWeightInput value={editor.defaultKg ?? null} label={`${editor.name} planned weight in kilograms`} placeholder={editor.mode === 'bodyweight' ? 'BW' : 'Optional'} onValidityChange={setWeightValid} onChange={(value, valid) => { setEditor({ ...editor, defaultKg: value }); setWeightValid(valid); }} /></label>}
               <label className="field-label">{editor.superset ? 'Rest after pair · seconds' : 'Rest · seconds'}<input type="number" inputMode="numeric" min={0} max={600} step={15} value={Number.isFinite(editor.superset?.restAfterRound ?? editor.rest) ? editor.superset?.restAfterRound ?? editor.rest : ''} onChange={event => {
                 const rest = event.target.value === '' ? Number.NaN : Number(event.target.value);
                 setEditor(editor.superset ? { ...editor, restRange: undefined, superset: { ...editor.superset, restAfterRound: rest } } : { ...editor, rest, restRange: undefined });
@@ -240,7 +241,7 @@ export function WorkoutPlanPreview({ open, onOpenChange, plan, dayLabel, warmup,
         </div>)}
       </DialogContent>
     </Dialog>
-    <ExerciseLibrarySheet open={open && libraryOpen} onOpenChange={setLibraryOpen} onSelect={item => void chooseExercise(item)} replacementFor={replacement} title={replaceKey ? 'Replace exercise' : 'Add exercise'} />
+    <ExerciseLibrarySheet availableEquipment={availableEquipment} open={open && libraryOpen} onOpenChange={setLibraryOpen} onSelect={item => void chooseExercise(item)} replacementFor={replacement} title={replaceKey ? 'Replace exercise' : 'Add exercise'} />
     {guide && <ExerciseGuideSheet exercise={guide} open={open && Boolean(guide)} onOpenChange={next => { if (!next) setGuide(null); }} onCloseAutoFocus={event => { event.preventDefault(); rowTrigger.current?.focus({ preventScroll: true }); }}><PreviewSessionDetails exercise={guide} /></ExerciseGuideSheet>}
   </>;
 }

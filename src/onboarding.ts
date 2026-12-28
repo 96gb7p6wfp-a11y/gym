@@ -9,6 +9,8 @@ export const TrainingPreferencesSchema = z.object({
   location: z.enum(['gym', 'home']),
   equipment: z.array(z.enum(['bodyweight', 'dumbbells', 'bands', 'machines', 'barbell']))
     .min(1).max(5).refine(values => new Set(values).size === values.length, 'Choose each equipment type once.'),
+  availableDays: z.array(z.number().int().min(0).max(6)).max(6)
+    .refine(items => new Set(items).size === items.length).optional(),
   sport: z.string().trim().min(1).max(40).optional(),
 });
 export const OnboardingStateSchema = z.object({ version: z.literal(16), status: z.enum(['pending', 'completed', 'skipped']),
@@ -45,7 +47,7 @@ function movement(name: string, key: string, preferences: TrainingPreferences, e
     rest: 90, perSide: item.perSide, cue: `${item.cues.join(' ')} Start with an easy effort and stop while you could still perform a few clean reps.`, ...extra };
 }
 
-const trainingDays: Record<number, number[]> = { 1: [0], 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5] };
+export const trainingDays: Record<number, number[]> = { 1: [0], 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5] };
 
 /** A modest starting template, never a silent replacement for an existing plan. */
 export function createStarterPlan(input: TrainingPreferences): PlanDay[] {
@@ -60,8 +62,9 @@ export function createStarterPlan(input: TrainingPreferences): PlanDay[] {
   const push = machine ? 'Machine Chest Press' : 'Push-up';
   const pull = machine ? 'Seated Cable Row' : dumbbells ? 'One-arm Dumbbell Row' : equipment.has('bands') ? 'Band Pull-apart' : 'Wall Slide';
   const strengthDays = preferences.experience === 'beginner' ? Math.min(3, preferences.daysPerWeek) : preferences.daysPerWeek;
-  const chosenDays = trainingDays[strengthDays];
-  const extraDays = preferences.experience === 'beginner' ? [1, 3, 5].slice(0, Math.max(0, preferences.daysPerWeek - 3)) : [];
+  const available = preferences.availableDays?.length === preferences.daysPerWeek ? [...preferences.availableDays].sort() : null;
+  const chosenDays = available?.slice(0, strengthDays) ?? trainingDays[strengthDays];
+  const extraDays = available ? available.slice(strengthDays) : preferences.experience === 'beginner' ? [1, 3, 5].slice(0, Math.max(0, preferences.daysPerWeek - 3)) : [];
   let workout = 0;
   return Array.from({ length: 7 }, (_, day): PlanDay => {
     if (!chosenDays.includes(day)) return { name: extraDays.includes(day) ? 'Easy movement' : 'Rest & recover', kind: 'recovery',

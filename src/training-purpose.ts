@@ -15,8 +15,13 @@ export function getSessionPurpose(plan: PurposePlan, _dayIndex?: number): Sessio
   const normalized = name.toLowerCase();
   const goal = plan.goal;
   if (plan.programRevision === '10' && plan.kind === 'strength') {
-    const [title, subtitle] = name.split(' — ');
-    return { title, subtitle: subtitle ?? 'Court technique', focus: subtitle ?? 'Approach timing and coordination',
+    const [title, subtitle] = name.replace(/^(?:Short · )?(?:Modified|Lighter) — /, '').split(' — ');
+    const intent = plan.programSessionId === 'v10-approach-technique' ? 'Court technique'
+      : plan.programSessionId === 'v10-lower-a' ? (plan.exercises?.some(row => /jump/i.test(row.name ?? ''))
+        ? 'Jump first while fresh. Stop if height drops.' : 'Controlled leg work · no jumps')
+      : plan.programSessionId === 'v10-upper-a' ? 'Controlled pressing and pulling'
+      : 'Build muscle while keeping the shoulders fresh';
+    return { title, subtitle: subtitle ?? intent, focus: subtitle ?? intent,
       intensity: goal === 'mobility' ? 'Optional' : 'Quality first', fatigue: 'Stop if pain develops or control declines.' };
   }
   if (plan.programRevision === '9') {

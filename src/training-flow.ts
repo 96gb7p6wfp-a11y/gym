@@ -2,7 +2,7 @@
 export interface TrainingFlowExercise {
   readonly key: string;
   readonly group: string;
-  readonly logs: readonly { readonly id: string; readonly done: boolean }[];
+  readonly logs: readonly { readonly id: string; readonly done: boolean; readonly skipped?: boolean }[];
   readonly stoppedForPain?: boolean;
   readonly rest?: number;
   readonly superset?: SupersetLink;
@@ -94,7 +94,7 @@ function step(exercise: TrainingFlowExercise, setIndex: number): TrainingStep {
 
 function unfinished(exercise: TrainingFlowExercise): TrainingStep | null {
   if (exercise.stoppedForPain) return null;
-  const setIndex = exercise.logs.findIndex((log) => !log.done);
+  const setIndex = exercise.logs.findIndex((log) => !log.done && !log.skipped);
   return setIndex < 0 ? null : step(exercise, setIndex);
 }
 
@@ -115,7 +115,7 @@ function pairSteps(pair: TrainingPair): TrainingStep[] {
 
 function isUnfinishedPairStep(pair: TrainingPair, entry: TrainingStep): boolean {
   const exercise = entry.exerciseKey === pair.first.key ? pair.first : pair.second;
-  return !exercise.stoppedForPain && !exercise.logs[entry.setIndex].done;
+  return !exercise.stoppedForPain && !exercise.logs[entry.setIndex].done && !exercise.logs[entry.setIndex].skipped;
 }
 
 /**

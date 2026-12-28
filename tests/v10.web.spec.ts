@@ -28,6 +28,7 @@ test('small phone preview is optional and a V9 profile is restorable', async ({ 
   const before = await seed(page, '9');
   await page.getByRole('tab', { name: 'You' }).click();
   await button(page, 'Training plan').click();
+  await page.getByText('Other volleyball programmes', { exact: true }).click();
   const preview = page.getByRole('button', { name: /Preview V10/ });
   await preview.click();
   const dialog = page.getByRole('dialog', { name: /V10 Volleyball/ });

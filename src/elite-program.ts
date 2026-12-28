@@ -60,7 +60,7 @@ export function eliteWeek(base: PlanDay[]): PlanDay[] {
     lift('calf', 'Standing Calf Raise', 'Calves', 2, '10–12', 90, 'Use support. Rise and lower slowly. Stop for tendon or ankle discomfort.'),
     lift('pallof', 'Pallof Press', 'Core', 2, '10', 60, 'Resist the cable without twisting. Exhale as you reach forward.', { perSide: true, targetRpe: 7 }),
   ]);
-  const thursday = gym(second, 'Upper hypertrophy + stability', 55, 'Controlled reps. Keep the hitting shoulder fresh for Friday.', [
+  const thursday = gym(second, 'Upper hypertrophy + stability', 55, 'Controlled reps. Keep the hitting shoulder fresh for practice.', [
     incline('8–12'),
     lift('pulldown', 'Neutral-Grip Lat Pulldown', 'Back', 3, '8–12', 120, 'Use parallel handles. Pull elbows towards your sides without leaning back.'),
     lift('cable-row', 'Seated Cable Row', 'Back', 3, '10–12', 90, 'Keep your torso steady. Draw the handle towards your lower ribs.'),
@@ -124,7 +124,7 @@ export function selectEliteWork(day: PlanDay, settings: MasterProgramSettings, d
   const heavy = settings.clearance?.heavyLifting === 'cleared';
   const match = getCalendarMatch(settings, sundayForDate(date)).scheduled;
   let plan = day;
-  if (monday && ready && heavy && !match && !day.customizedForProgram &&
+  if (monday && new Date(date).getUTCDay() === 1 && ready && heavy && !match && !day.customizedForProgram &&
       offer('fullBody', 'Replace upper day with full body')) {
     const warmup = [...v10Warmup('lower').filter(step => !/-(ramp|landing)$/.test(step.key)), ...v10Warmup('upper').slice(1)];
     const rows = [lift('leg-press', 'Leg Press', 'Quads', 3, '5–6', 180, 'Keep hips supported. Use a comfortable depth.'),

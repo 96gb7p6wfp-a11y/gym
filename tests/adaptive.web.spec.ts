@@ -30,6 +30,7 @@ test('mobile V11 preview restores V10.1 without touching history', async ({ page
   const before = await seed(page, '2026-11-18', false);
   await page.getByRole('tab', { name: 'You' }).click();
   await button(page, 'Training plan').click();
+  await page.getByText('Other volleyball programmes', { exact: true }).click();
   await page.getByRole('button', { name: /Preview V11/ }).click();
   await expect(page.getByRole('dialog', { name: 'V11 Adaptive Coaching' })).toBeVisible();
   await button(page, 'Apply V11 programme').click();

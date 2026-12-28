@@ -1,8 +1,9 @@
 import { readBackupFile } from './backup-size';
 import { useEffect, useRef, useState } from 'react';
 import { Copy, Download, Share2, Upload } from 'lucide-react';
-import { exportBackup, exportRecovery, hasPreviousRestoreCopy, importBackup, previewBackup, previousRestoreCopy, resetLocalData, type BackupPreview } from './storage';
+import { backupMatches, exportBackup, exportRecovery, hasPreviousRestoreCopy, importBackup, previewBackup, previousRestoreCopy, resetLocalData, type BackupPreview } from './storage';
 import { backupReminderDue, clearBackupStatus, confirmExternalBackup, dismissBackupReminder, invalidateBackupConfirmation, readBackupStatus, recordBackupAction, writeBackupStatus, type BackupStatus } from './backup-status';
+import { LiftImport, LiftExport, type SaveLiftHistory } from './LiftTransfer';
 import './data-settings.css';
 
 const BACKUP_STATUS_CHANGED = 'setline:backup-status-changed';
@@ -62,11 +63,14 @@ function download(text: string, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-export function DataSettings({ beforeExport, onReplace }: {
+export function DataSettings({ beforeExport, onReplace, onSaveLifts }: {
+  onSaveLifts?: SaveLiftHistory;
   beforeExport?: () => Promise<boolean>;
   onReplace?: (replace: () => void) => Promise<void>;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
+  const verifyInput = useRef<HTMLInputElement>(null);
+  const [verification, setVerification] = useState('');
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -163,6 +167,11 @@ export function DataSettings({ beforeExport, onReplace }: {
           })}>Restore backup</button>
         </div>
       </section>}
+      {onSaveLifts && <LiftImport onSave={onSaveLifts} disabled={busy || !!pending} />}
+      <LiftExport disabled={busy} onExport={work => void action(async () => {
+        await flush(); work();
+        setFailed(false); setMessage('CSV download requested. Check Files or Downloads. This spreadsheet cannot restore Setline.');
+      })}/>
       {hasSafetyCopy && <div className="data-settings__safety">
         <p className="small-note">A copy of the saved data from before your last restore is available. Export it before another restore or clearing browser data.</p>
         <button className="text-button" type="button" disabled={busy} onClick={() => void action(() => {
@@ -182,7 +191,26 @@ export function DataSettings({ beforeExport, onReplace }: {
         <div><dt>Last known export action</dt><dd>{backupStatus.value.lastExportAction ? `${backupStatus.value.lastExportAction.method === 'download-requested' ? 'Download requested' : 'Sharing completed'} · ${new Date(backupStatus.value.lastExportAction.at).toLocaleString()}` : 'No export action recorded in this browser'}</dd></div>
         <div><dt>External file check</dt><dd>{backupStatus.value.externalCopyConfirmedAt ? `You confirmed a saved file · ${new Date(backupStatus.value.externalCopyConfirmedAt).toLocaleString()}` : 'No saved file confirmed by you'}</dd></div>
       </dl>
-      <p className="small-note">A download or completed share does not prove a file is safely stored. Open the file in Files, Downloads, or your chosen storage before confirming. Setline cannot independently verify it and has no automatic cloud backup.</p>
+      <p className="small-note">Keep a second copy outside this phone. A download or completed share does not prove a file is safely stored. Setline has no automatic cloud backup.</p>
+      <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => verifyInput.current?.click()}>Check a saved JSON against this device</button>
+      <input ref={verifyInput} hidden aria-label="Verify backup without restoring" type="file" accept=".json,application/json" disabled={busy}
+        onChange={event => {
+          const picked = event.target.files?.[0]; event.target.value = '';
+          if (!picked) return;
+          setVerification('');
+          void action(async () => {
+            const text = await readBackupFile(picked);
+            const summary = previewBackup(text);
+            await flush();
+            const match = backupMatches(text, exportBackup());
+            const remembered = match && backupStatus.update(current => confirmExternalBackup(current));
+            setFailed(false); setMessage('');
+            setVerification(picked.name + ' · ' + summary.workouts + ' workout records · ' +
+              (match ? 'All saved data matched this device at ' + new Date().toLocaleTimeString() + '.' + (remembered ? '' : ' Check date could not be saved.')
+                : 'Valid backup, but its contents differ from this device. Export a fresh copy for current records.') + ' Nothing restored.');
+          });
+        }}/>
+      {verification && <p className="small-note data-settings__filename" role="status">{verification}</p>}
       <button className="text-button data-settings__copy" type="button" disabled={busy} onClick={() => {
         const remembered = backupStatus.update(current => confirmExternalBackup(current));
         setFailed(false); setMessage(remembered ? 'Your file check was recorded. This is your confirmation; Setline cannot verify external storage.' : 'Your file check could not be remembered on this browser. Keep the backup file in a safe place.');

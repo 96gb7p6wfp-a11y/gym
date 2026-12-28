@@ -147,7 +147,7 @@ test('suggestions stay editable and share the same durable session across Focus,
   await completion(page, 'Focus').click();
   await expect(weight(page, 2)).toHaveValue('60');
   await expect(reps(page, 2)).toHaveValue('8');
-  await expect(page.getByLabel('Current set suggestion', { exact: true })).toHaveText('Last-set suggestion · review, then tap Ready');
+  await expect(page.getByLabel('Current set suggestion', { exact: true })).toHaveText('Last-set suggestion · finish or skip rest to log');
   const afterBounds = (await completion(page, 'Focus', 2).boundingBox())!;
   expect(Math.abs(afterBounds.y - beforeBounds.y)).toBeLessThanOrEqual(2);
   await expect(completion(page, 'Focus', 2)).toBeDisabled();

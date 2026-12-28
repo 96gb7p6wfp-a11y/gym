@@ -12,7 +12,7 @@ import './mobility.css';
 export const movementSafety = 'Stay within a comfortable range. If pain appears or symptoms worsen, stop or modify the movement and seek professional guidance.';
 
 // A preparation timer never writes into an exercise log or the rest clock.
-function MovementTimer({ item, initial }: { item: StretchStep; initial: number }) {
+function MovementTimer({ item, initial, onComplete }: { onComplete?: () => void; item: StretchStep; initial: number }) {
   const id = useId();
   const [now, setNow] = useState(Date.now);
   const [timer, setTimer] = useState<TimedSetExercise>({
@@ -23,7 +23,7 @@ function MovementTimer({ item, initial }: { item: StretchStep; initial: number }
     const interval = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(interval);
   }, [timer.runningSince]);
-  return <TimedSetControls setId={id} exerciseKey={item.key} exerciseName={item.name} target={initial + ' sec'}
+  return <TimedSetControls onPreparationDone={onComplete} setId={id} exerciseKey={item.key} exerciseName={item.name} target={initial + ' sec'}
     seconds={timer.logs[0].seconds} now={now} elapsedMs={timer.elapsedMs} runningSince={timer.runningSince}
     editing={false} label={item.name + ' timer seconds'} prefill={false}
     onSecondsChange={seconds => setTimer(previous => ({ ...previous, logs: [{ id, done: false, seconds }] }))}
@@ -35,7 +35,8 @@ function MovementTimer({ item, initial }: { item: StretchStep; initial: number }
     }} />;
 }
 
-export function MobilityTools({ item, preferences, onSkip, disabled }: {
+export function MobilityTools({ item, preferences, onSkip, disabled, onComplete }: {
+  onComplete?: () => void;
   item: StretchStep; preferences?: MobilityPreferences; onSkip?: (skip: boolean) => void; disabled?: boolean;
 }) {
   const [timing, setTiming] = useState(false);
@@ -60,7 +61,7 @@ export function MobilityTools({ item, preferences, onSkip, disabled }: {
     </div>
     {timing && onSkip && !item.done && !item.skipped && <>
       {/side|direction/i.test(item.target) && <p>Repeat the timer for each side or direction.</p>}
-      <MovementTimer item={item} initial={info.seconds} />
+      <MovementTimer onComplete={onComplete && (() => { setTiming(false); onComplete(); })} item={item} initial={info.seconds} />
     </>}
   </div>;
 }

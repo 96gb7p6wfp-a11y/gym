@@ -438,22 +438,52 @@ export function findLibraryExercise(exercise: ExerciseReference | string): Libra
   return catalogue.find(item => item.id === exercise.key || item.legacyKeys?.includes(exercise.key ?? ''));
 }
 
+const shorthand: Record<string, string> = {
+  db: 'dumbbell', dbs: 'dumbbell', dumbbells: 'dumbbell', bb: 'barbell', kb: 'kettlebell',
+  rdl: 'romanian deadlift', rdls: 'romanian deadlift', bp: 'bench press', dl: 'deadlift',
+  ohp: 'overhead press', bw: 'bodyweight', pecs: 'chest', quads: 'quad', hams: 'hamstring',
+  pushups: 'push up', pushup: 'push up', pullups: 'pull up', pullup: 'pull up',
+  cables: 'cable', machines: 'machine', bands: 'band', bis: 'biceps', tris: 'triceps',
+};
+const searchable = (value: string) => normalize(value).replace(/\b(dumb|bar|kettle) bell\b/g, '$1bell')
+  .split(' ').map(word => Object.hasOwn(shorthand, word) ? shorthand[word] : word).join(' ');
+const searchIndex = catalogue.filter(item => !item.legacyChoice).map(item => {
+  const name = searchable(item.name);
+  const names = [name, ...(item.aliases ?? []).map(searchable)];
+  const fields = searchable([...item.muscles, item.category, item.movement, ...item.goals, ...item.equipment, item.primaryBenefit].join(' '));
+  return { item, name, names, fields };
+});
+
 export function searchExercises(query = '', filters: LibraryFilters = {}): LibraryExercise[] {
-  const words = normalize(query).split(' ').filter(Boolean);
-  return catalogue.filter(item => {
-    if (item.legacyChoice) return false;
-    if (filters.muscle && !item.muscles.includes(filters.muscle)) return false;
-    if (filters.goal && !item.goals.includes(filters.goal)) return false;
-    if (filters.equipment && !item.equipment.includes(filters.equipment)) return false;
-    if (filters.movement && item.movement !== filters.movement) return false;
-    if (filters.type && item.category !== filters.type) return false;
-    const text = normalize([item.name, ...(item.aliases ?? []), ...item.muscles, item.category, item.movement, ...item.goals, ...item.equipment, item.primaryBenefit].join(' '));
-    return words.every(word => text.includes(word));
-  }).sort((a, b) => {
-    const exactA = normalize(a.name).startsWith(normalize(query)) ? 1 : 0;
-    const exactB = normalize(b.name).startsWith(normalize(query)) ? 1 : 0;
-    return exactB - exactA || a.name.localeCompare(b.name);
-  });
+  const phrase = searchable(query);
+  const words = phrase.split(' ').filter(Boolean);
+  return searchIndex.flatMap(({ item, name, names, fields }) => {
+    if (filters.muscle && !item.muscles.includes(filters.muscle)) return [];
+    if (filters.goal && !item.goals.includes(filters.goal)) return [];
+    if (filters.equipment && !item.equipment.includes(filters.equipment)) return [];
+    if (filters.movement && item.movement !== filters.movement) return [];
+    if (filters.type && item.category !== filters.type) return [];
+    if (!phrase) return [{ item, score: 0 }];
+    if (!words.every(word => names.some(value => value.includes(word)) || fields.includes(word))) return [];
+    // An incidental equipment match (e.g. the bench for a row) belongs below a named lift.
+    const score = name === phrase ? 100 : names.includes(phrase) ? 95
+      : name.startsWith(phrase) ? 90 : name.includes(phrase) ? 85
+      : words.every(word => name.includes(word)) ? 80 : names.some(alias => alias.includes(phrase)) ? 75
+      : words.every(word => names.some(value => value.includes(word))) ? 70
+      : words.filter(word => name.includes(word)).length / words.length * 60;
+    return [{ item, score }];
+  }).sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name)).map(entry => entry.item);
+}
+
+const equipmentGroups: Record<string, string> = {
+  Bodyweight: 'bodyweight', Machine: 'machines', Cable: 'machines', 'Smith machine': 'machines',
+  Dumbbell: 'dumbbells', Barbell: 'barbell', Rack: 'barbell', Band: 'bands',
+};
+/** False also covers unconfirmed specialist equipment. Never infer that the user owns it. */
+export function matchesGym(item: LibraryExercise, available?: readonly string[]) {
+  if (!available?.length) return true;
+  return item.equipment.every(tool => ['Bench', 'Wall', 'Mat', 'Open space', 'Support'].includes(tool)
+    || available.includes(equipmentGroups[tool]));
 }
 
 export interface ExerciseAlternative { exercise: LibraryExercise; score: number; tradeoff: string }
@@ -476,7 +506,7 @@ function alternativeNote(source: LibraryExercise, candidate: LibraryExercise): s
   if (candidate.mode !== source.mode) return 'Similar movement; the loading and logging method changes.';
   return 'Very similar movement and target muscles; use a comfortable setup.';
 }
-export function rankAlternatives(reference: ExerciseReference | string, limit = 6): ExerciseAlternative[] {
+export function rankAlternatives(reference: ExerciseReference | string, limit = 6, available?: readonly string[]): ExerciseAlternative[] {
   const source = findLibraryExercise(reference);
   if (!source) return [];
   const listed = source.substitutions;
@@ -487,7 +517,7 @@ export function rankAlternatives(reference: ExerciseReference | string, limit = 
     return candidate.movement === source.movement && candidate.category === source.category && candidate.muscles.some(muscle => source.muscles.includes(muscle));
   }).map(candidate => {
     const explicit = listed.indexOf(candidate.id);
-    const score = (explicit >= 0 ? 120 - explicit * 8 : 0) + (candidate.movement === source.movement ? 30 : 0)
+    const score = (matchesGym(candidate, available) ? 0 : -200) + (explicit >= 0 ? 120 - explicit * 8 : 0) + (candidate.movement === source.movement ? 30 : 0)
       + (candidate.category === source.category ? 15 : 0) + candidate.muscles.filter(muscle => source.muscles.includes(muscle)).length * 4;
     return { exercise: candidate, score, tradeoff: alternativeNote(source, candidate) };
   });
@@ -498,6 +528,7 @@ export function rankAlternatives(reference: ExerciseReference | string, limit = 
 export function toPlanExercise(item: LibraryExercise) {
   return {
     key: `library-${crypto.randomUUID()}`, exerciseId: item.id, name: item.name, group: item.muscles[0],
+    ...(item.mode === 'weight' && /dumbbell/i.test(item.name) ? { loadBasis: 'per-hand' as const } : {}),
     sets: item.recommendedSets, target: item.recommendedReps, mode: item.mode, rest: item.rest, perSide: item.perSide,
     cue: item.cues.join(' '), ...(item.measurement ? { measurement: item.measurement } : {}), ...(item.quantityUnit ? { quantityUnit: item.quantityUnit } : {}),
     ...(item.jumpContactsPerRep ? { jumpContactsPerRep: item.jumpContactsPerRep } : {}),

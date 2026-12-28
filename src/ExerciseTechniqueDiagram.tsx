@@ -1,10 +1,38 @@
 import { useId } from 'react';
 
-export type TechniqueDiagram = 'overhead-slam' | 'forward-throw' | 'drop-jump';
+export type TechniqueDiagram = 'overhead-slam' | 'forward-throw' | 'drop-jump' | 'leg-press' | 'hip-thrust';
 
 /** Original direction schematics, not a photograph, diagnostic or full technique model. */
 export function ExerciseTechniqueDiagram({ variant }: { variant: TechniqueDiagram }) {
   const marker = `technique-arrow-${useId().replace(/:/g, '')}`;
+  if (variant === 'hip-thrust' || variant === 'leg-press') {
+    const press = variant === 'leg-press';
+    const cue = press ? 'Keep hips against the seat. Press through the full foot and keep knees soft.'
+      : 'Brace the upper back on the bench. Raise hips until shoulders, hips and knees align.';
+    return <figure className="technique-diagram">
+      <svg viewBox="0 0 340 135" role="img" aria-label={cue}>
+        <g className="technique-diagram__body" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M155 66H183M174 57L183 66 174 75" className="technique-diagram__direction" />
+          {[false, true].map(end => <g key={String(end)} transform={end ? 'translate(183 0)' : undefined}>
+            {press ? <>
+              <path className="technique-diagram__surface" d="M10 40 47 110H85M12 124H150M66 110V124M72 114 155 32" />
+              <circle cx="23" cy="33" r="8" />
+              <path d="M28 43 57 101M34 54 37 78 54 94" />
+              <path d={end ? 'M57 101 89 60 136 37 130 27' : 'M57 101 57 51 108 66 102 56'} />
+              <path className="technique-diagram__direction" d={end ? 'M124 12 150 51' : 'M96 41 122 80'} />
+            </> : <>
+              <path className="technique-diagram__surface" d="M10 125H153M11 70H50V78H11ZM17 78V125M44 78V125" />
+              <circle cx="27" cy="54" r="8" />
+              <path d={end ? 'M37 60 80 62 126 62 126 122H140M44 61 66 52 82 59'
+                : 'M37 60 69 94 110 72 126 122H140M44 66 61 75 69 89'} />
+              <circle cx={end ? 80 : 69} cy={end ? 59 : 91} r="12" className="technique-diagram__ball" />
+            </>}
+          </g>)}
+        </g>
+      </svg>
+      <figcaption>{cue}<span>Offline diagram · lower slowly and stay within a comfortable range.</span></figcaption>
+    </figure>;
+  }
   const drop = variant === 'drop-jump';
   const title = drop ? 'Drop jump: step off, rebound vertically, then land'
     : variant === 'overhead-slam' ? 'Two-hand overhead slam: overhead start to downward floor release'

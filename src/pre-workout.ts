@@ -105,3 +105,35 @@ export function adaptStrengthDose(plan: PlanDay, lighter: boolean, short: boolea
   return { ...plan, exercises, minutes, durationRange: 'About ' + minutes + ' min', name: (short ? 'Short · ' + plan.name : plan.name).slice(0, 80),
     ...(lighter ? { note: 'Easy strength today. Leave at least three reps in reserve. Stop painful movements. No catch-up sets.' } : {}) };
 }
+
+/** Preparatory work, 1 minute to change stations, ~40 seconds of actual
+ * movement per set (each side) and every prescribed inter-set rest. */
+export function estimatedMinutes(plan: PlanDay): number {
+  const working = plan.exercises.filter(item => !item.optionalWork);
+  const seconds = working.reduce((time, item) => {
+    const seconds = item.mode === 'timed' ? Number(item.target.match(/\d+/g)?.at(-1) ?? 40) : 40;
+    const rest = item.superset?.restAfterRound ?? item.rest ?? 0;
+    return time + seconds * (item.perSide ? 2 : 1) * item.sets + (item.sets - 1) * rest;
+  }, 8 * 60 + Math.max(0, working.length - 1) * 60);
+  return Math.ceil(seconds / 60);
+}
+
+/** Preserve the order, rest, intensity and first priority movements of an
+ * already recovery-adjusted session. Never split paired exercises. */
+export function fitWorkoutWindow(plan: PlanDay, minutes?: number): PlanDay {
+  if (plan.kind !== 'strength' || !minutes || ![30, 45, 60].includes(minutes)) return plan;
+  const exercises = plan.exercises.filter(item => !item.optionalWork).map(item => ({ ...item }));
+  if (!exercises.length) return plan;
+  const estimate = () => estimatedMinutes({ ...plan, exercises });
+  while (estimate() > minutes) {
+    // Drop a final round of lower-priority work before removing a movement.
+    const extra = [...exercises].reverse().find(item => item.sets > 2 && !item.superset && !item.measurement);
+    if (extra) { extra.sets--; continue; }
+    const last = exercises.at(-1)!;
+    const count = last.superset ? 2 : 1;
+    if (exercises.length <= count) break;
+    exercises.splice(-count);
+  }
+  const estimateMinutes = estimate();
+  return { ...plan, exercises, minutes: Math.min(600, estimateMinutes), durationRange: 'About ' + estimateMinutes + ' min' };
+}

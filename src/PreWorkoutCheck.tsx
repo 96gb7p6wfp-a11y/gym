@@ -16,12 +16,22 @@ export interface PreWorkoutRecommendation {
   options?: V10Option[];
   choices?: import('./elite-program').EliteChoice[];
   contacts?: number;
+  minutes?: number;
+  priorities?: string[];
+  cut?: string;
   detail?: string;
   changes?: { name: string; before: string; after: string }[];
 }
-export function PreWorkoutCheck({ strength, adaptiveDefault = false, date, name, recoveryAdvice, disabled = false, guidanceLimited = false,
+function delta(before: string, after: string) {
+  const clean = (line: string) => line.split(' · ').filter(item => item !== 'planned 0 kg' && !(item.startsWith('RPE ') && line.includes('RIR ')));
+  const [a, b] = [clean(before), clean(after)];
+  const changes = b.filter(value => !a.includes(value));
+  return changes.join(' · ') || b.join(' · ');
+}
+
+export function PreWorkoutCheck({ strength, defaultMinutes = 0, schoolDay = false, adaptiveDefault = false, date, name, recoveryAdvice, disabled = false, guidanceLimited = false,
   onOpenChange, onReviewGuidance, originalReference, recommendation, onContinue }: {
-  strength?: boolean; adaptiveDefault?: boolean;
+  strength?: boolean; defaultMinutes?: number; schoolDay?: boolean; adaptiveDefault?: boolean;
   recoveryAdvice?: { pain?: boolean; detail: string; sunday: boolean; caution: boolean; skipExtras?: boolean };
   date: string; name: string; disabled?: boolean; guidanceLimited?: boolean;
   onOpenChange: (open: boolean) => void;
@@ -35,7 +45,9 @@ export function PreWorkoutCheck({ strength, adaptiveDefault = false, date, name,
   const [fit, setFit] = useState<boolean | null>(null);
   const [decision, setDecision] = useState<PreWorkoutDecision | null>(null);
   const [warmedUp, setWarmedUp] = useState<boolean | null>(null);
-  const [selection, setSelection] = useState<V10Selection>({});
+  const [minutes, setMinutes] = useState(defaultMinutes);
+  const [extras, setSelection] = useState<V10Selection>({});
+  const selection = { ...extras, minutes };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = useRef(false);
@@ -52,6 +64,7 @@ export function PreWorkoutCheck({ strength, adaptiveDefault = false, date, name,
   function toggleFlag(key: ReadinessFlag) {
     const next = flags.includes(key) ? flags.filter(item => item !== key) : [...flags, key];
     setFlags(next);
+    if (key === 'short') return;
     if (!next.length || next.every(flag => flag === 'short')) { setFit(null); setDecision(null); }
     else chooseFit(false, next);
   }
@@ -90,9 +103,21 @@ export function PreWorkoutCheck({ strength, adaptiveDefault = false, date, name,
           <button type="button" disabled={locked} aria-pressed={fit === false} onClick={() => chooseFit(false)}><span>Not quite</span>{fit === false && <Check size={17} aria-hidden="true" />}</button>
         </div>
       </fieldset>}
+      {!resting && <fieldset className="pre-workout__question"><legend>Warmed up?</legend>
+        <div role="group" aria-label="Warmed up?">
+          <button type="button" disabled={locked} aria-label="Yes — already warmed up" aria-pressed={warmedUp === true} onClick={() => setWarmedUp(true)}><span>Yes</span>{warmedUp === true && <Check size={17} aria-hidden="true" />}</button>
+          <button type="button" disabled={locked} aria-pressed={warmedUp === false} onClick={() => setWarmedUp(false)}><span>Not yet</span>{warmedUp === false && <Check size={17} aria-hidden="true" />}</button>
+        </div>
+      </fieldset>}
+      {strength && !resting && <fieldset className="pre-workout__question time-budget"><legend>Time available · minutes</legend>
+        <div role="group" aria-label="Time available">{[0, 30, 45, 60].map(value =>
+          <button key={value} type="button" disabled={locked} aria-pressed={minutes === value}
+            onClick={() => setMinutes(value)}>{value || 'Full'}</button>)}</div>
+        {schoolDay && <p className="small-note">Study day · suggested window of 30 minutes</p>}
+      </fieldset>}
       {fit === true && !logCaution && originalReference?.differsFromScheduled && <div className="pre-workout__adjustment" role="group" aria-label="Workout dose">
         <button type="button" disabled={locked} aria-pressed={decision === 'scheduled'} onClick={() => setDecision('scheduled')}>Keep previewed workout</button>
-        <button type="button" disabled={locked} aria-pressed={decision === 'original'} onClick={() => setDecision('original')}>Use original workout</button>
+        <button type="button" disabled={locked} aria-pressed={decision === 'original'} onClick={() => setDecision('original')}>Use original workout · {originalReference.sets} base sets</button>
       </div>}
       {!pain && (fit === false || fit && logCaution) && <section className="pre-workout__adjustment" aria-label="Choose today's training">
         <p>{adaptive ? 'Adjusted for recovery. Review today’s dose below.' : 'Nothing changes until you choose. If movement hurts, you feel unwell or landings are unstable, choose recovery or rest.'}</p>
@@ -129,19 +154,20 @@ export function PreWorkoutCheck({ strength, adaptiveDefault = false, date, name,
         </div>
         <p role="status">{plan.sets} working sets{(lowerA || court) && ' · ' + plan.contacts + ' planned jump contacts'}</p>
       </section>}
-      {!resting && <fieldset className="pre-workout__question"><legend>Warmed up?</legend>
-        <div role="group" aria-label="Warmed up?">
-          <button type="button" disabled={locked} aria-label="Yes — already warmed up" aria-pressed={warmedUp === true} onClick={() => setWarmedUp(true)}><span>Yes</span>{warmedUp === true && <Check size={17} aria-hidden="true" />}</button>
-          <button type="button" disabled={locked} aria-pressed={warmedUp === false} onClick={() => setWarmedUp(false)}><span>Not yet</span>{warmedUp === false && <Check size={17} aria-hidden="true" />}</button>
-        </div>
-      </fieldset>}
       {resting && <p className="pre-workout__rest" role="status">No session will be logged. Your original workout and history stay unchanged; no catch-up work is added.</p>}
-      {plan && (adaptive || fit === false || guidanceLimited || originalReference?.differsFromScheduled) && <div className="pre-workout__recommendation" role="status" aria-label="Starting prescription">
+      {plan && (strength || adaptive || fit === false || guidanceLimited || originalReference?.differsFromScheduled) && <div className="pre-workout__recommendation" role="status" aria-label="Starting prescription">
         <strong>{plan.name}</strong><span>{recovery ? 'Comfortable movement · full rest is also valid' : `${plan.exercises} exercises · ${plan.sets} working sets`}</span>
         {adaptive && !plan.options?.length && (lowerA || court) && <span>{plan.contacts} planned jump contacts</span>}
+        {plan.kind === 'strength' && plan.minutes && <>
+          <span>About {plan.minutes} min including warm-up, rest and transitions · finish around {new Date(Date.now() + plan.minutes * 60000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>
+          {minutes > 0 && plan.minutes > minutes && <p role="alert">This work exceeds your window. Allow more time or choose rest. Keep full rests.</p>}
+          {plan.priorities?.length && <span>First · {plan.priorities.join(' + ')}</span>}
+          {!!minutes && plan.cut && <span>Running late? Leave out {plan.cut} first. Keep your rests.</span>}
+        </>}
         {plan.detail && <p>{plan.detail}</p>}
         {!!plan.changes?.length && <details className="pre-workout__changes"><summary>Review {plan.changes.length} {plan.changes.length === 1 ? 'change' : 'changes'}</summary>
-          <ul>{plan.changes.map((change, index) => <li key={`${change.name}-${index}`}><strong>{change.name}</strong><span>Original: {change.before}</span><span>For this session: {change.after}</span></li>)}</ul>
+          <ul>{plan.changes.map((change, index) => <li key={`${change.name}-${index}`}><strong>{change.name}</strong>{adaptive ? <span>{delta(change.before, change.after)}</span>
+            : <><span>Original: {change.before}</span><span>For this session: {change.after}</span></>}</li>)}</ul>
         </details>}
       </div>}
       {fit === false && originalReference && <details className="pre-workout__original"><summary>Original workout reference</summary>

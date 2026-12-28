@@ -838,6 +838,7 @@ var optionalAmount = (e) => zNumber().finite().min(0).max(e).nullable(),
     rest: zNumber().int().min(0).max(600),
     perSide: zBoolean(),
     equipmentLabel: zString().trim().min(1).max(80).optional(),
+    loadBasis: zLiteral('per-hand').optional(),
     cue: zString().max(500).optional(),
     measurement: zEnum([`touch`, `height`, `distance`]).optional(),
     exerciseId: zString().min(1).max(120).optional(),
@@ -959,6 +960,7 @@ var optionalAmount = (e) => zNumber().finite().min(0).max(e).nullable(),
       `The end time must be after the start time.`).optional(),
   }),
   SetLogSchema = zObject({
+    skipped: zBoolean().optional(),
     // Keep the suggested target separate from what was actually performed.
     coach: zObject({
       kg: optionalAmount(2000), reps: zNumber().int().min(0).max(1000).nullable(),
@@ -982,7 +984,12 @@ var optionalAmount = (e) => zNumber().finite().min(0).max(e).nullable(),
     // fallbacks use the compact 'default' source instead of this per-set object.
     plannedDefaults: zObject({ kg: zLiteral(true).optional(), reps: zLiteral(true).optional() }).strict().optional(),
   }),
+  RampSetsSchema = zArray(zObject({
+    id: zString().min(1).max(80), kg: zNumber().min(0).max(2000), reps: zNumber().int().min(1).max(1000),
+  })).max(30),
   SessionExerciseSchema = ExerciseSchema.extend({
+    // Optional and separate by design. Only logs can affect training metrics.
+    rampSets: RampSetsSchema.optional(),
     stoppedForPain: zBoolean().optional(),
     painReview: zBoolean().optional(),
     logs: zArray(SetLogSchema).min(1).max(30),
@@ -1036,6 +1043,10 @@ var optionalAmount = (e) => zNumber().finite().min(0).max(e).nullable(),
     notes: zString().max(2e3),
     trainingExposure: TrainingExposureSchema.optional(),
     exercises: zArray(SessionExerciseSchema).max(40),
+    // A movement swapped before its first working set has no working log to keep.
+    archivedWarmups: zArray(zObject({
+      key: zString().min(1).max(120), name: zString().min(1).max(120), rampSets: RampSetsSchema,
+    })).max(200).optional(),
     warmup: PreparationSchema.optional(),
     cooldown: PreparationSchema.optional(),
     warmupCompletedAt: zNumber().finite().min(0).optional(),

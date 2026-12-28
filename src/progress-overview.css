@@ -186,3 +186,10 @@
 .training-comparison td { font-variant-numeric:tabular-nums; }
 .training-comparison td:last-child { font-weight:650; }
 .training-comparison summary { color:var(--accent); min-height:44px; padding:12px 0; font-size:.875rem; font-weight:600; cursor:pointer; }
+.coach-note, .strength-explanation { min-width: 0; font-size: 0.875rem; line-height: 1.5; overflow-wrap: anywhere; }
+.coach-note { padding: 8px 14px; border: 1px solid var(--border); border-radius: 16px; }
+.coach-note summary, .strength-explanation summary { cursor: pointer; min-height: 44px; padding: 12px 0; color: var(--accent); font-weight: 600; }
+.coach-note label { min-height: 44px; display: flex; align-items: center; gap: 8px; }
+.coach-note input { width: 20px; height: 20px; accent-color: var(--accent); }
+.coach-note textarea { display: block; width: 100%; max-width: 100%; resize: vertical; font: inherit; font-size: 16px; color: var(--ink); background: var(--surface-soft); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin: 8px 0; }
+.strength-explanation ol { padding-left: 1.5rem; max-height: 32vh; overflow-y: auto; font-variant-numeric: tabular-nums; }

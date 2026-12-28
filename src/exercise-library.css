@@ -113,3 +113,12 @@
 .exercise-library__index .exercise-library__categories button,.exercise-library__index .exercise-library__filter-toggle { border-radius:var(--step-radius); }
 .exercise-library__section .exercise-library__quick-add { border-radius:var(--control-radius); }
 .exercise-library__section .exercise-library__empty { text-align:left; color:var(--ink); }
+
+.exercise-library__row-copy > small, .swap-review b { color:var(--accent); font-size:12px; font-weight:650; }
+.swap-review { display:grid; gap:6px; margin:4px 0 16px; padding:16px; border-radius:18px; background:var(--surface-soft); color:var(--sub); line-height:1.45; font-size:13px; overflow-wrap:anywhere; }
+.swap-review strong { color:var(--ink); font-size:16px; }
+.swap-review p { margin:0; }
+.library-option { display:flex; align-items:center; min-height:44px; margin:-8px 0 4px; padding:6px; border:0; background:none; color:var(--accent); font:inherit; font-size:14px; font-weight:600; }
+.batch-list { display:block; padding:0 6px 6px; font-size:13px; color:var(--sub); white-space:nowrap; overflow:auto; }
+.exercise-library__quick-add[aria-pressed='true'] { background:var(--accent); color:var(--on-accent); }
+.exercise-library-sheet:not(.exercise-library-sheet--wide) .exercise-library__index { min-height:75dvh; }

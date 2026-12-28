@@ -113,6 +113,10 @@ function profileFingerprint(value: unknown): string {
   return JSON.stringify(value, (_key, nested) => object(nested)
     ? Object.fromEntries(Object.entries(nested).sort(([left], [right]) => left.localeCompare(right))) : nested);
 }
+/** Validate both complete v1 payloads. Ignore export time, never individual records. */
+export function backupMatches(text: string, snapshot: string) {
+  return profileFingerprint(parseBackup(text).source) === profileFingerprint(parseBackup(snapshot).source);
+}
 function validDate(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T12:00:00Z`);
@@ -227,6 +231,7 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
     ...state, reminders: { ...state.reminders },
   });
   const invalidate = () => { validatedRaw = undefined; validatedState = undefined; storedFields = undefined; };
+  let lastImport: { token: string; ids: Set<string>; generation: string | null } | undefined;
   const setupReviews = new Map<string, { scope: SetupRecoveryScope; text: string; profile: string; profileVersion: number; generation: string | null }>();
   function readSnapshot(defaultProfile: unknown = initialProfile): { state: LocalState; raw: string | null } {
     let raw: string | null;
@@ -398,6 +403,40 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
         replaceWithSafetyCopy(checkpointed, { preserveLease: true, expectedPrevious: previous });
         return { version: nextVersion };
       }
+    } else if (path === '/api/tracker' && payload.action === 'history-import') {
+      if (state.sessions.some(({ session }) => session.status === 'active')) throw new Error('Finish your active workout before importing history.');
+      if (!Array.isArray(payload.sessions) || !payload.sessions.length || payload.sessions.length > 500) throw new Error('Import between 1 and 500 workouts at a time.');
+      assertRecordCount('workouts', state.sessions.length + payload.sessions.length);
+      const existing = new Set(state.sessions.map(({ session }) => session.id));
+      const starts = new Set(state.sessions.map(({ session }) => Math.floor(Number(session.startedAt) / 60000)));
+      const incoming = payload.sessions.map(item => {
+        const parsed = SessionSchema.safeParse(item);
+        if (!parsed.success || parsed.data.status !== 'completed' || parsed.data.kind !== 'strength' || parsed.data.deletedAt != null || !parsed.data.exercises.length) {
+          throw new Error('Import only completed strength workouts.');
+        }
+        const session = parsed.data;
+        const minute = Math.floor(session.startedAt / 60000);
+        if (existing.has(session.id) || starts.has(minute)) throw new Error('A workout is already saved at this time. Preview your file again.');
+        existing.add(session.id);
+        starts.add(minute);
+        return { session, version: 1 };
+      });
+      const token = crypto.randomUUID();
+      state.sessions = [...incoming, ...state.sessions];
+      saveChange(state, raw);
+      lastImport = { token, ids: new Set(incoming.map(entry => entry.session.id)), generation: state.restoreGeneration ?? null };
+      return { token, sessions: clone(state.sessions) };
+    } else if (path === '/api/tracker' && payload.action === 'undo-history-import') {
+      const batch = lastImport;
+      if (!batch || batch.token !== payload.token || batch.generation !== (state.restoreGeneration ?? null)) throw new Error('This import can no longer be undone.');
+      const imported = state.sessions.filter(entry => batch.ids.has(String(entry.session.id)));
+      if (imported.length !== batch.ids.size || imported.some(entry => entry.version !== 1) || state.sessions.some(({ session }) => session.status === 'active')) {
+        throw new Error('An imported log changed or a workout is active. No records were removed.');
+      }
+      state.sessions = state.sessions.filter(entry => !batch.ids.has(String(entry.session.id)));
+      saveChange(state, raw);
+      lastImport = undefined;
+      return { sessions: clone(state.sessions) };
     } else if (path === '/api/tracker' && payload.action === 'session') {
       const parsed = SessionSchema.safeParse(payload.session);
       if (!parsed.success) throw new Error('Enter valid workout values before saving.');
@@ -589,7 +628,7 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
   function exportRecovery() {
     return JSON.stringify({ app: 'Setline recovery', exportedAt: new Date().toISOString(), raw: storage.getItem(STORAGE_KEY) }, null, 2);
   }
-  function reset() { storage.removeItem(STORAGE_KEY); storage.removeItem(PRE_RESTORE_KEY); invalidate(); observedGeneration = null; observedExistingStore = false; observedAbsentStore = false; externalInitialization = false; setupReviews.clear(); }
+  function reset() { storage.removeItem(STORAGE_KEY); storage.removeItem(PRE_RESTORE_KEY); invalidate(); observedGeneration = null; observedExistingStore = false; observedAbsentStore = false; externalInitialization = false; setupReviews.clear(); lastImport = undefined; }
   return { request, requestSync, exportBackup, importBackup, exportRecovery, previousRestoreCopy, hasPreviousRestoreCopy: () => storage.getItem(PRE_RESTORE_KEY) !== null, previewSetupRecovery, applySetupRecovery, cancelSetupRecovery, reset };
 }
 

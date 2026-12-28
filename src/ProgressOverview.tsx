@@ -8,6 +8,7 @@ import { compareTraining } from './training-comparison';
 import { getProgressTakeaway } from './coaching-summary';
 import { getTrendCoordinates } from './progress-chart';
 import { currentReportDate, shiftReportDate, type ReportNutritionRecord, type ReportPlanDay, type ReportSession } from './weekly-report';
+import { CoachNote } from './CoachNote';
 import './progress-overview.css';
 
 interface ProgressOverviewProps {
@@ -173,6 +174,12 @@ export function ProgressOverview({ volleyballBlock = false, sessions, activities
             ? jumpPoints.length ? 'One test day recorded. Your next test builds the trend.' : jump ? 'Add another test to compare this month.' : 'Record a baseline. Your progress begins with a measured jump.'
             : weight.points.length ? 'Weekly trends need at least 3 check-in days spread across the week.' : 'Your profile weight is a starting point. Log a check-in to begin your trend.'}</p></div>}
       </div>
+      {metric === 'strength' && selectedStrength && <details className="strength-explanation">
+        <summary>Why this set?{selectedStrength.equipmentLabel ? ' · ' + selectedStrength.equipmentLabel : ''}</summary>
+        <p>Progress uses the most common rep and effort combination from the latest day{selectedStrength.unit === 'reps' ? ' at a fixed added load' : ''}. It shows the best matching set each day. Unknown effort may be used when an exact match is missing.</p>
+        <p>{selectedStrength.equipmentLabel ? 'Equipment · ' + selectedStrength.equipmentLabel : 'Equipment unlabeled. Add the machine name when logging to keep comparisons separate.'}</p>
+        <ol>{[...selectedStrength.points].reverse().map(point => <li key={point.date}>{point.date} · {number(point.kg)} kg × {point.reps} · {point.rir == null ? 'RIR unknown' : 'RIR ' + point.rir}</li>)}</ol>
+      </details>}
       {metric === 'jump' && activeJump && <p className="progress-jump-context">Latest valid test · {shortDate(activeJump.latest.date)} · Personal best {number(activeJump.best)} cm in this setup<br />{activeJump.conditions || 'Test conditions not recorded; repeat the same setup for useful comparisons.'}{activeJump.previous ? ` · Previous ${number(activeJump.previous.cm)} cm` : ''}</p>}
       {metric === 'weight' && weight.weeklyAverage !== null && <p className="progress-weight-caption">Average of {weight.weeklyDays} {weight.weeklyDays === 1 ? 'check-in day' : 'check-in days'} this week</p>}
       </>}
@@ -214,6 +221,7 @@ export function ProgressOverview({ volleyballBlock = false, sessions, activities
         <b>{consistency.gymDays ? `${consistency.gymDays} days` : '—'}</b>
       </div>
     </div>
+    <CoachNote sessions={sessions} activities={activities} performance={performance} endDate={today}/>
     <div className="progress-overview-links">
       {onViewJourney && <button type="button" onClick={onViewJourney}><span>Training journey</span><ChevronRight size={18} aria-hidden="true" /></button>}
       {viewDetails && <button type="button" onClick={viewDetails}><span>Performance details</span><ChevronRight size={18} aria-hidden="true" /></button>}

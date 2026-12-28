@@ -42,6 +42,7 @@ export function SetCoach({ exercise, index, prior, onPain }: {
   const { kg, reps, reason } = target;
   const manual = ['manual', 'planned'].includes(log.inputSources?.kg ?? '') && kg !== log.kg
     || log.inputSources?.reps === 'manual' && reps !== log.reps;
+  const last = exercise.logs.slice(0, index).reverse().find(row => row.done);
   const previous = formatPreviousSet(exercise, prior?.log);
   const delta = kg != null && prior?.log.kg != null ? Math.round((kg - prior.log.kg) * 1000) / 1000 : 0;
   const repDelta = reps != null && prior?.log.reps != null && !exercise.quantityUnit ? reps - prior.log.reps : 0;
@@ -60,23 +61,41 @@ export function SetCoach({ exercise, index, prior, onPain }: {
     : exercise.measurement ? 'Measure if available' : duration ? 'Hold with control' : 'Same target';
   const reserve = exercise.targetRir != null ? 'RIR ' + exercise.targetRir : exercise.targetRpe ? !duration && exercise.mode === 'weight' ? 'RIR ' + (10 - exercise.targetRpe) : 'RPE ' + exercise.targetRpe
     : quality ? 'Stop before fatigue' : 'RIR 2';
+  const note = reason === 'last' && last?.kg != null && kg !== last.kg
+    ? 'Reps from today’s last set (' + last.kg + ' kg). Load capped at the lower comparable target.'
+    : quality && exercise.cue ? exercise.cue : guidance[reason];
+  const ordinal = (log.originalSetIndex ?? index) + 1;
   return <div className="set-coach" aria-label="Set recommendation" role="group">
-    <div className="set-coach__bar"><span>Set {index + 1} of {exercise.logs.length}</span>
-      <b data-tone={down ? 'reduce' : up ? 'progress' : 'neutral'}>{action}</b></div>
-    <div className="set-coach__dose">
-      <span>{log.done ? 'Recommended' : 'Today’s recommendation'}</span>
-      <strong className="set-coach__target">{load && load + ' × '}{work}{exercise.perSide && ' / side'}</strong>
-      <strong>{exercise.logs.length} sets × {exercise.target}{exercise.perSide && ' / side'}</strong>
+    <div className="set-coach__bar">
+      <span>Set {index + 1} of {exercise.logs.length}</span>
+      <b data-tone={down ? 'reduce' : up ? 'progress' : 'neutral'}>{action}</b>
     </div>
-    <div className="set-coach__bar"><strong>{reserve}</strong><strong>{exercise.superset && index < (exercise.superset.rounds ?? exercise.logs.length)
+    <div className="set-coach__dose">
+      <strong className="set-coach__target">{load && load + (kg == null && exercise.mode === 'weight' ? ' · ' : ' × ')}{work}{exercise.perSide && ' / side'}</strong>
+      <strong>{reserve}</strong>
+    </div>
+    {previous && prior ? <div className="set-coach__prior">
+      <span>Previous · {prior.session.date}</span>
+      <strong>{previous}{prior.log.rir != null && ' · RIR ' + prior.log.rir}</strong>
+    </div> : <span className="set-coach__hint">{kg == null && exercise.mode === 'weight'
+      ? 'Try a light weight. Stop with ' + (exercise.targetRir ?? 2) + ' good reps left. Enter 0 for no load.'
+      : 'No comparable set yet'}</span>}
+    <div className="dose-more">
+      <details>
+        <summary>{manual && !log.done ? 'Manual entry kept' : 'Why this target?'}</summary>
+        <span className="set-coach__why">{note}</span>
+        <span>{exercise.logs.length} {exercise.logs.length === 1 ? 'set' : 'sets'} × {exercise.target}{exercise.perSide && ' / side'} · {reserve}</span>
+        <span>RIR means the number of good reps you could still do.</span>
+        {previous && prior && <>
+          <span>Compared with working set {ordinal} on the same setup · {difference}</span>
+          {prior.exercise.logs.map((row, i) => row.done && <span key={row.id}>Set {(row.originalSetIndex ?? i) + 1} · {formatPreviousSet(exercise, row)}{row.rir != null && ' · RIR ' + row.rir}</span>)}
+        </>}
+        {!quality && exercise.cue && <span className="set-coach__cue">{exercise.cue}</span>}
+      </details>
+      <span>{exercise.superset && index < (exercise.superset.rounds ?? exercise.logs.length)
         ? exercise.superset.order === 1 ? 'Next exercise' : 'Rest ' + exercise.superset.restAfterRound + ' s'
-        : exercise.rest ? 'Rest ' + exercise.rest + ' s' : 'No timed rest'}</strong></div>
-    {previous && prior ? <div className="set-coach__prior"><span>Previous · {prior.session.date}</span>
-      <strong>{previous} · {difference}</strong></div>
-      : <span className="set-coach__hint">No comparable set yet</span>}
-    {manual && !log.done && <b>Manual entry kept</b>}
-    <span className="set-coach__why">{quality && exercise.cue ? exercise.cue : guidance[reason]}</span>
-    {!quality && exercise.cue && <span className="set-coach__cue">{exercise.cue}</span>}
-    {onPain && <button className="text-button" type="button" onClick={() => onPain(exercise.key, 'stop')}>Stop for pain</button>}
+        : exercise.rest ? 'Rest ' + exercise.rest + ' s' : 'No rest timer'}</span>
+      {onPain && <button className="text-button" type="button" onClick={() => onPain(exercise.key, 'stop')}>Stop for pain</button>}
+    </div>
   </div>;
 }

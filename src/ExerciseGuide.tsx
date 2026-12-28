@@ -89,6 +89,7 @@ export function ExerciseGuideBody({ exercise }: { exercise: GuideExercise }) {
       {guide.isAmbiguous && <p className="exercise-guide__variant-note">Legacy exercise choice · choose an exact variation for future entries. Your saved records stay unchanged.</p>}
       <ExerciseMedia exercise={{ name: exercise.name }} />
       <section className="exercise-guide__equipment"><h3>Equipment</h3><p>{guide.instructions.equipment}</p></section>
+      {(guide.diagram === 'leg-press' || guide.diagram === 'hip-thrust') && <ExerciseTechniqueDiagram variant={guide.diagram} />}
       <section className="exercise-guide__technique"><h3>Technique</h3>
         <ol className="exercise-guide__steps">{steps.slice(0, 3).map((step, index) => <li key={index}><div><strong>{['Setup', 'Movement', 'Key cue'][index]}</strong><span>{step}</span></div></li>)}</ol>
         {steps.length > 3 && <details className="exercise-guide__disclosure"><summary>More technique</summary><ol className="exercise-guide__steps" start={4}>{steps.slice(3).map((step, index) => <li key={index}>{step}</li>)}</ol></details>}
@@ -99,7 +100,7 @@ export function ExerciseGuideBody({ exercise }: { exercise: GuideExercise }) {
         <section className="exercise-guide__purpose"><h3>Purpose</h3><p>{guide.instructions.purpose}</p></section>
       </div>
       <AdditionalExerciseMedia exercise={{ name: exercise.name }} />
-      {guide.diagram && <details className="exercise-guide__disclosure exercise-guide__diagram"><summary>Movement diagram</summary><ExerciseTechniqueDiagram variant={guide.diagram} /></details>}
+      {guide.diagram && guide.diagram !== 'leg-press' && guide.diagram !== 'hip-thrust' && <details className="exercise-guide__disclosure exercise-guide__diagram"><summary>Movement diagram</summary><ExerciseTechniqueDiagram variant={guide.diagram} /></details>}
       <details className="exercise-guide__disclosure exercise-guide__form"><summary>Form &amp; safety</summary>
         <div className="exercise-guide__disclosure-body">
           <section className="exercise-guide__feel"><h3>Feel it</h3><p>{guide.isGeneric && movement ? movement.muscles.join(' · ') : guide.feel}</p></section>
