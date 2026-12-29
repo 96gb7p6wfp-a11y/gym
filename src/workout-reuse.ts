@@ -68,7 +68,10 @@ export function changeDraftEquipment(exercise: ReportSession['exercises'][number
   if (normalizeEquipmentLabel(label) === normalizeEquipmentLabel(exercise.equipmentLabel)) return next;
   next.logs = exercise.logs.map((log, index) => {
     if (log.done) return log;
-    const draft = initialSetDraft(next, previous(next, log.originalSetIndex ?? index)?.log);
+    // The programme default may describe a different sled or weight stack.
+    const reference = previous(next, log.originalSetIndex ?? index)?.log;
+    const draft = initialSetDraft(next.mode === 'weight' && !next.preparationOnly && !reference
+      ? { ...next, defaultKg: undefined } : next, reference);
     const updated = { ...log, inputSources: { ...log.inputSources } };
     for (const field of ['kg', 'reps'] as const) {
       const source = log.inputSources?.[field];

@@ -7,12 +7,14 @@ export interface EquipmentLabelEditorProps {
   onOpenChange: (open: boolean) => void;
   exerciseName: string;
   label?: string;
+  recent?: string[];
+  completed?: boolean;
   onSave: (label: string | undefined) => Promise<boolean | void> | boolean | void;
   disabled?: boolean;
 }
 
 /** An explicit label edit. This component never changes older records or invents equipment. */
-export function EquipmentLabelEditor({ open, onOpenChange, exerciseName, label, onSave, disabled = false }: EquipmentLabelEditorProps) {
+export function EquipmentLabelEditor({ open, onOpenChange, exerciseName, label, recent, completed, onSave, disabled = false }: EquipmentLabelEditorProps) {
   const [draft, setDraft] = useState(label ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -40,6 +42,9 @@ export function EquipmentLabelEditor({ open, onOpenChange, exerciseName, label, 
       <DialogHeader className=""><DialogTitle className="">Equipment label</DialogTitle><DialogDescription className="">{exerciseName}</DialogDescription></DialogHeader>
       <form className="equipment-label-form" onSubmit={event => { event.preventDefault(); void save(); }}>
         <label className="field-label">Machine or equipment · optional<input aria-label="Machine or equipment label" value={draft} maxLength={80} autoComplete="off" autoCapitalize="words" placeholder="e.g. Technogym Chest Press" disabled={busy || disabled} onChange={event => { setDraft(event.target.value); setError(''); }} /></label>
+        {recent && recent.length>0 && <div role="group" aria-label="Recent equipment">{recent.map(item=>
+          <button key={item} type="button" className="btn secondary" aria-pressed={draft===item} onClick={()=>setDraft(item)}>{item}</button>)}</div>}
+        {completed && <p role="status">Saving relabels every set of this exercise in this workout, including completed sets.</p>}
         <p>Use the same label for the same machine. Different machines and unlabeled records have separate comparisons.</p>
         <p>Older workout records keep their original equipment information. Leave this empty if you’re unsure.</p>
         {error && <p className="equipment-label-error" role="alert">{error}</p>}

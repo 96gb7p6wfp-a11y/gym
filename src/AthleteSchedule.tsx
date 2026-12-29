@@ -43,30 +43,38 @@ export function CalendarFields({ calendar, update }: { calendar: AthleteCalendar
   </div>;
 }
 
-const options = { cancelled: 'Practice cancelled', missed: 'Missed gym session', exam: 'Exam week · 30 min', match: 'Extra match' };
+const options = { practice:'Practice or time change', cancelled: 'Practice cancelled', missed: 'Missed gym session', exam: 'Exam week · 30 min', match: 'Extra match' };
 
 function ScheduleChanges({ calendar, update, plan }: { calendar: AthleteCalendar; update: (value: AthleteCalendar) => void; plan?: PlanDay[] }) {
   const [date, setDate] = useState('');
   const [time, setTime] = useState('17:00');
+  const [end, setEnd] = useState('19:00');
   const [kind, setKind] = useState<ScheduleChange['kind']>('cancelled');
   const rows = calendar.changes ?? [];
   const weekday = (new Date(date).getUTCDay() + 6) % 7;
-  const error = !date ? '' : kind === 'match' && weekday === 6 ? 'Use the Sunday match calendar for this date.'
+  const error = !date ? '' : kind === 'practice' && weekday === 6 ? 'Sunday stays reserved for matches and recovery.'
+    : kind === 'practice' && (!time || !end || time >= end) ? 'Choose an end time after practice starts.'
+    : kind === 'match' && weekday === 6 ? 'Use the Sunday match calendar for this date.'
     : kind === 'cancelled' && !calendar.practice.days.includes(weekday) ? 'Choose a scheduled practice day.'
     : kind === 'missed' && plan?.[weekday]?.kind !== 'strength' ? 'Choose a gym day.'
     : rows.some(row => row.date === date && (kind === 'exam') === (row.kind === 'exam')) ? 'Remove the existing change first.' : '';
   return <details className="calendar-fields"><summary>One-off changes · {rows.length}</summary>
     <p>Changes apply only to the dates shown. Missed sessions never double the next workout. Extra matches reduce adjacent gym days.</p>
-    {rows.map(row => <div className="calendar-change" key={row.date + row.kind}><span>{row.date} · {options[row.kind]} {row.kind === 'match' && row.startTime}</span>
+    {rows.map(row => <div className="calendar-change" key={row.date + row.kind}><span>{row.date} · {options[row.kind]} {row.kind === 'practice' ? row.startTime + '–' + row.endTime : row.kind === 'match' && row.startTime}</span>
       <button className="text-button" type="button" aria-label={'Remove ' + row.kind + ' ' + row.date} onClick={() =>
         update({ ...calendar, changes: rows.filter(item => item !== row) })}>Remove</button></div>)}
     <label>Change<select value={kind} onChange={event => setKind(event.target.value as ScheduleChange['kind'])}>
       {Object.entries(options).map(([key,label]) => <option value={key} key={key}>{label}</option>)}</select></label>
     <label>{kind === 'exam' ? 'Any date in exam week · Mon–Sun' : 'Change date'}<input type="date" value={date} onChange={event => setDate(event.target.value)} /></label>
+    {kind === 'practice' && <>
+      <label>Practice starts · Berlin<input type="time" value={time} onChange={event => setTime(event.target.value)} /></label>
+      <label>Practice ends · Berlin<input type="time" value={end} onChange={event => setEnd(event.target.value)} /></label>
+      <p>Replaces this day’s plan only. If practice moved, also cancel the old date.</p>
+    </>}
     {kind === 'match' && <label>Match starts · Berlin<input type="time" value={time} onChange={event => setTime(event.target.value)} /></label>}
     {error && <p role="alert">{error}</p>}
     <button className="btn secondary full" type="button" disabled={!date || !!error || kind === 'match' && !time || rows.length >= 500}
-      onClick={() => { const change: ScheduleChange = kind === 'match' ? { date, kind, startTime: time } : { date, kind };
+      onClick={() => { const change: ScheduleChange = kind === 'practice' ? { date, kind, startTime:time, endTime:end } : kind === 'match' ? { date, kind, startTime: time } : { date, kind };
         update({ ...calendar, changes: [...rows, change].sort((a,b) => a.date.localeCompare(b.date)) }); setDate(''); }}>Add to schedule preview</button>
   </details>;
 }

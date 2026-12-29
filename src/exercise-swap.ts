@@ -1,6 +1,10 @@
 import { findLibraryExercise, type LibraryExercise } from './exercise-library.ts';
 import type { EditableSession, PlanExercise } from './workout-customization.ts';
 
+export function remainingSwapSets(exercise: EditableSession['exercises'][number]) {
+  return exercise.logs.filter(log => !log.done && !log.skipped).length;
+}
+
 export function protectedSession(session: EditableSession) {
   const context = session.coaching;
   return !!(context?.dose === 'lighter' || context?.matchSoon || context?.volleyballSoon || context?.flags?.includes('short'));

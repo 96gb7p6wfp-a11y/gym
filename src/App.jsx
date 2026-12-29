@@ -1,3 +1,6 @@
+import { keepRecoveryPoint } from './recovery-points';
+import { pilot } from './pilot';
+import { PilotTools } from './PilotTools';
 import { backupAfterWorkout } from './folder-backup';
 import { unusualEntry } from './workout-safety';
 import { useWideLayout } from './useAdaptiveLayout';
@@ -295,6 +298,16 @@ function GymApp({
   if (!continuityOwner.current) { try { continuityOwner.current = getWorkoutContinuityOwner(window.sessionStorage); } catch { /* Optional tab identity. */ } }
   const [savedWorkoutControls, setSavedWorkoutControls] = React.useState(null);
   const [restFinished, setRestFinished] = React.useState(null);
+  React.useEffect(() => {
+    if (!restFinished || restFinished.hidden || restFinished.skipped || restFinished.awaitingSound || restFinished.needsAudioTap) return;
+    // Hide only the visual receipt. Keep the resolved owner for completion
+    // intent and never dismiss a notice while its control has keyboard focus.
+    const hide = window.setTimeout(() => {
+      if (!document.activeElement?.closest('.rest-finished') && document.visibilityState === 'visible')
+        setRestFinished(previous => previous === restFinished ? { ...previous, hidden: true } : previous);
+    }, 7500);
+    return () => window.clearTimeout(hide);
+  }, [restFinished]);
   const restOwner = React.useRef(readRestOwner());
   const consumedCompletionIntents = React.useRef(new Set());
   const lastSetReceipt = React.useRef(null);
@@ -553,7 +566,7 @@ function GymApp({
     const v9Draft = v9Active ? getV9DraftDisposition(savedDraft, recommended, { coach: date >= today }) : undefined;
     const v10Active = settings?.revision === '10';
     const change = dayChange(settings?.athleteCalendar, date);
-    const constrained = settings?.eliteV12 && (nearMatch(settings.athleteCalendar, date) || change?.kind === 'match' ||
+    const constrained = settings?.eliteV12 && (nearMatch(settings.athleteCalendar, date) || change?.kind === 'match' || change?.kind === 'practice' ||
       (change && recommended.programSessionId === 'v10-recovery'));
     const protectedDraft = !!(savedDraft && constrained) || !!(savedDraft && (v10Active
       ? savedDraft.plan.programRevision !== '10' || savedDraft.plan.programSessionId !== recommended.programSessionId
@@ -1390,6 +1403,7 @@ function GymApp({
       setFinishOpen(false); setRestEndsAt(null);
       try { if (continuityOwner.current) clearWorkoutContinuity(window.localStorage, continuityOwner.current); } catch { /* Optional metadata. */ }
       setSavedWorkoutControls(null);
+      void keepRecoveryPoint().catch(() => toast.error('Workout saved. Local recovery copy failed. Export a JSON file in Data & Backup.'));
       void backupAfterWorkout().then(saved => { if (saved) toast.success('Backup written and checked.'); })
         .catch(() => toast.error('Workout saved here. Folder backup stopped. Export a copy in Data & Backup.'));
       setCompletedCelebrationId(completed.id); setSelectedHistory(completed);
@@ -1730,7 +1744,11 @@ function GymApp({
   }, []);
   // Safari throttles suspended pages. Recalculate from real deadlines on return;
   // avoid repainting the whole phone UI every second when no timer is running.
-  const clockRunning = restEndsAt !== null || !!activeSession && (
+  // A paused workout in a fresh tab can still have a running saved rest.
+  // Show its live deadline without taking over the other tab's controls.
+  const pendingRest = savedWorkoutControls?.sessionId === activeSession?.id &&
+    savedWorkoutControls?.deadline != null && savedWorkoutControls.deadline > now;
+  const clockRunning = restEndsAt !== null || pendingRest || !!activeSession && (
     activeSession.runningSince !== null || activeSession.exercises.some(exercise => exercise.runningSince !== null)
   );
   React.useEffect(() => {
@@ -2042,6 +2060,7 @@ function GymApp({
           { value: `more`, label: `You`, icon: <UserRound /> },
         ]} />
       <main className={`workspace workspace--${tab === 'more' ? moreView : tab} ${tab === 'train' && currentSession ? 'workspace--training' : ''}`}>
+        {pilot && <PilotTools screen={tab === 'train' && currentSession ? 'Active workout' : tab} flush={flushAllWrites} />}
         <PageHeader title={tab === `today` ? `Today` : tab === `train` ? `Train` : tab === `progress` ? progressView === 'journey' ? 'Training journey' : progressView === 'history' ? 'History' : progressView === 'strength' ? 'Strength' : progressView === 'week' ? 'Your week' : progressView === 'details' ? 'Performance' : 'Progress' : moreView === `nutrition` ? `Nutrition` : moreView === `plan` ? `Training plan` : moreView === `routine` ? `Routine` : moreView === `workouts` ? `My workouts` : `You`}
           action={tab === `train` && !currentSession ? <button type="button" className="icon-button" aria-label="Weekly plan" onClick={openPlan}><ListChecks size={21} /></button> : undefined}
           back={progressReturn && ((tab === `train` && progressReturn.kind === `train`) || (tab === `more` && moreView === `nutrition` && progressReturn.kind === `nutrition`)) ? <button className="text-button" onClick={returnToProgress}><ArrowLeft size={17} />Back to Progress</button> : tab === `more` && moreView !== `menu` ? <button className="text-button" onClick={() => setMoreView(`menu`)}><ArrowLeft size={17} />You</button> : tab === `progress` && progressView !== `overview` ? <button className="text-button" onClick={() => { setProgressView(`overview`); setPerformanceAction(undefined); }}><ArrowLeft size={17} />Progress</button> : undefined}
@@ -2078,6 +2097,7 @@ function GymApp({
               const prior = previousPerformance(exercise, previousIndex(), today);
               return prior ? `${prior.label} · ${prior.date}` : undefined;
             }} />
+          {!activeSession && loaded && completedSessions.length > 0 && <BackupReminder latest={Math.max(...completedSessions.map(row => row.finishedAt ?? row.startedAt))} onOpen={() => openSettings('data')} />}
         </TabsContent>
         <TabsContent value={`train`}>
           {activeSession && !editingHistoryId && savedWorkoutControls?.sessionId === activeSession.id && restEndsAt === null && <div className="workout-controls-recovery" role="region" aria-label="Saved workout controls">
@@ -2826,6 +2846,7 @@ function GymApp({
           </section>}
           {moreView === `routine` && <RemindersPanel showHeading={false} date={routineDate} onDateChange={setRoutineDate} />}
           {moreView === `menu` && <div className="more-menu">
+            {!pilot && <PilotTools screen="You" flush={flushAllWrites} />}
             <AppUpdateNotice activeWorkout={!!activeSession} onOpenSettings={() => openSettings(`data`)} />
             <BackupReminder onOpen={() => openSettings(`data`)} />
             <section className="native-menu-section"><h2>Daily</h2><div className="menu-group"><MenuRow title="Stability routine" icon={<Wind />} subtitle="8–12 min · Feet, trunk & hips" onClick={() => setStretchContext({ home: stabilityRoutine(), stability: true })} /><MenuRow title="Home mobility" icon={<Wind />} subtitle="10–15 min · Recovery & physio instructions" onClick={() => setStretchContext({ home: v10Cooldown('recovery') })} /><MenuRow title="Nutrition" icon={<Utensils />} subtitle="Meals & daily targets" onClick={() => setTab('nutrition')} /><MenuRow title="Routine" icon={<Pill />} subtitle="Supplements & medication" onClick={() => setMoreView('routine')} /></div></section>
@@ -2847,7 +2868,7 @@ function GymApp({
           <button onClick={() => finishRest()} aria-label="Skip rest">Skip</button>
         </div>
       )}
-      {restFinished && !restFinished.awaitingSound && !restFinished.skipped && <section className="rest-finished" role="status" aria-label="Rest complete">
+      {restFinished && !restFinished.hidden && !restFinished.awaitingSound && !restFinished.skipped && <section className="rest-finished" role="status" aria-label="Rest complete">
         <Check size={21} aria-hidden="true" /><div><strong>Rest complete</strong><span>{restFinished.resumed ? 'Finished while you were away.' : restFinished.needsAudioTap ? 'Sound needs a tap.' : 'Ready when you are.'}</span></div>
         {restFinished.needsAudioTap && <button type="button" className="text-button" onClick={() => { openSettings(`appearance`); setTimeout(() => document.querySelector('.timer-sound-settings')?.scrollIntoView({ block: 'start' }), 0); }}>Check sound</button>}
         <button type="button" className="icon-button" aria-label="Dismiss rest complete" onClick={() => setRestFinished(null)}><X size={18} /></button>
@@ -3169,7 +3190,10 @@ function GymApp({
           </DialogHeader>
           {selectedHistory && (
             <ReactJSX.Fragment>
-              {completedCelebrationId === selectedHistory.id && <WorkoutCompletion session={selectedHistory} sessions={completedSessions} volleyballSchedule={volleyballSchedule} cooldownPreview={selectedHistory.programRevision === '10' && selectedHistory.kind !== 'recovery'
+              {completedCelebrationId === selectedHistory.id && <WorkoutCompletion session={selectedHistory} sessions={completedSessions} volleyballSchedule={volleyballSchedule}
+                courtTomorrow={!!courtAt(masterSettings?.athleteCalendar, moveDate(selectedHistory.date,1), volleyballSchedule)
+                  || (masterSettings?.eliteV12 && calendarDayIndex(selectedHistory.date)===5 && getCalendarMatch(masterSettings,moveDate(selectedHistory.date,1)).scheduled)}
+                cooldownPreview={selectedHistory.programRevision === '10' && selectedHistory.kind !== 'recovery'
                   ? selectedHistory.cooldown?.map(step => step.name).join(' · ') : undefined}
                 onStretch={selectedHistory.programRevision === '10' && (selectedHistory.kind === 'recovery' || !selectedHistory.cooldown?.length)
                   ? undefined : () => openStretches(selectedHistory)} onDone={() => setSelectedHistory(null)} />}

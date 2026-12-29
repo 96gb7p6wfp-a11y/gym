@@ -249,6 +249,12 @@ export function resolveV10Plan(base: PlanDay[], settings: MasterProgramSettings,
     const calendar = settings.eliteV12 ? settings.athleteCalendar : undefined;
     const key = dayKey(index);
     const change = dayChange(calendar, key);
+    if (change?.kind === 'practice') {
+      const {startTime,endTime} = change;
+      const minutes = (clock:string) => Number(clock.slice(0,2))*60 + Number(clock.slice(3));
+      return {...sport('friday-sport','Volleyball practice','Log actual minutes and effort. No extra gym work today.'),
+        startTime, durationRange:startTime+'–'+endTime, minutes:Math.min(600,minutes(endTime)-minutes(startTime))};
+    }
     if (change?.kind === 'match') {
       return { ...createV10VolleyballMasterPlan(true)[6], startTime: change.startTime };
     }

@@ -1,5 +1,7 @@
 # Setline • Mobile audit follow-up
 
+[Current private pilot, backup and rollback guide](PILOT.md). The scores and counts below describe the preceding audit.
+
 **7.4/10 · Private pilot only.** The 22 equally weighted category scores average 7.41, up from 6.95 at f29bacf and 5.55 originally. These are product judgments. A 5 means serviceable, 7 competitive, 9 industry-leading and 10 exceptional. The competitor columns retain the original audit evidence and unknowns. No competitor total was inferred from sparse ratings.
 
 We revisited all 22 partial findings on development/post-audit. The tested implementation is 26dcb00. Twelve passed their original user task. The [register](Setline-register.csv) now lists 50 fixed within scope and 10 partial across the original 60. The other 38 statuses are carried forward. The [matrix](Setline-rescore.csv) gives category rationales. All test records were synthetic.

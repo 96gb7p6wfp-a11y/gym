@@ -133,3 +133,7 @@
     bottom: calc(var(--dialog-viewport-bottom) + 16px + var(--app-safe-area-bottom));
   }
 }
+
+.pilot-button.text-button { min-height:44px; padding:6px 12px; border-radius:12px; background:var(--surface); color:var(--accent); font-weight:650; }
+.pilot-tools { display:grid; gap:14px; max-height:88dvh; overflow:auto; }
+.pilot-tools textarea { display:block; margin-top:6px; width:100%; padding:10px; font-size:16px; border:1px solid var(--border); border-radius:10px; background:transparent; color:inherit; }

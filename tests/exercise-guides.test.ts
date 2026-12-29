@@ -189,3 +189,10 @@ test('loading results do not share mutations or targets between movements', () =
   assert.match(second.advice, /challenging load/);
   assert.equal(second.target, undefined);
 });
+
+test('lower day machine diagrams stay specific to the exact variation',()=>{
+  assert.equal(getExerciseGuide({name:'Hip Thrust Machine'}).diagram,'machine-thrust');
+  assert.equal(getExerciseGuide({name:'Hack Squat'}).diagram,'hack-squat');
+  assert.notEqual(getExerciseGuide({name:'Barbell Hip Thrust'}).diagram,'machine-thrust');
+  assert.notEqual(getExerciseGuide({name:'Barbell Back Squat'}).diagram,'hack-squat');
+});

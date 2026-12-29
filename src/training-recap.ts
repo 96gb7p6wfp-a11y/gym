@@ -1,3 +1,5 @@
+import { adjustedWorkoutLoad, exerciseLoadIncrement } from './workout-input-steps.ts';
+import { getProgressionRecommendation, repRange } from './performance-insights.ts';
 import { formatWorkoutSet } from './workout-achievements.ts';
 import { getTrainingExposureSummary } from './training-exposure.ts';
 import type { ReportSession } from './weekly-report.ts';
@@ -5,7 +7,7 @@ import type { ActivityRecord } from './activities.ts';
 import type { PerformanceData } from './performance-data.ts';
 
 /** Use only work actually performed. A fresh check-in still determines the next prescription. */
-export function effortRecap(session: ReportSession) {
+export function effortRecap(session: ReportSession, history: readonly ReportSession[] = []) {
   if (session.kind !== 'strength') return;
   const stopped = session.exercises.find(ex => ex.stoppedForPain || ex.painReview);
   if (stopped) return { title: stopped.name, result: 'Pain flagged', reason: 'Review symptoms before repeating this lift.', next: 'Keep painful movements out until reviewed.' };
@@ -30,8 +32,25 @@ export function effortRecap(session: ReportSession) {
       return { title: ex.name, result: 'Back on target', reason: performance + ' · ' + reason + reserve + '. Then ' + adjusted + ' with ' + corrected.log.rir + ' left.',
         next: 'If equally recovered, use ' + adjusted + ' as your starting reference and keep ' + target + ' reps in reserve.' };
     }
+    const step = exerciseLoadIncrement(ex);
+    const range = repRange(ex.target);
+    const lower = ex.mode === 'weight' && log.kg && log.kg > step && range && !/assist/i.test(ex.name)
+      ? adjustedWorkoutLoad(log.kg,-1,step) : null;
+    if (lower && range && target != null) return { title: ex.name, result: 'Ease the effort', reason: performance + ' · ' + reason + reserve + '.',
+      next: 'If recovered, try ' + lower + (ex.loadBasis ? ' kg per hand' : ' kg') + ' × ' + range[0] +
+        ' on the same setup. Leave ' + target + ' reps. Skip extra sets if form slips.' };
     return { title: ex.name, result: 'Ease the effort', reason: performance + ' · ' + reason + reserve + '.',
       next: 'Use an easier load or fewer reps. Stop while form is steady' + (target == null ? '.' : ' with ' + target + ' reps left.') };
+  }
+  if (history.length && session.coaching?.dose === 'build' && !session.coaching.matchSoon && !session.coaching.volleyballSoon &&
+      !session.coaching.flags?.length && log.rir != null && ![1,4,8].includes(session.coaching.eliteWeek ?? 0)) {
+    const prior = history.filter(row => row.date < session.date && row.id !== session.id);
+    const advice = getProgressionRecommendation(ex,[...prior,session],session.date);
+    if (['reps','load'].includes(advice.kind) && advice.kg && advice.reps && ex.mode==='weight') {
+      return { title:ex.name,result:performance,reason:recorded+reserve+'. '+advice.cue,
+        next:'If the next session is a build day and you feel recovered, try ' + advice.kg +
+          (ex.loadBasis ? ' kg per hand' : ' kg') + ' × ' + advice.reps + ' on the same equipment. Follow the new check-in first.' };
+    }
   }
   return { title: ex.name, result: performance,
     reason: recorded + reserve + (ex.equipmentLabel ? ' · ' + ex.equipmentLabel : '') + '.',

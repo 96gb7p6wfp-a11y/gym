@@ -90,7 +90,7 @@ test('ramp sets remain attached to partially logged originals and are preserved 
 
 test('local technique diagrams distinguish machine and barbell variations', () => {
   assert.equal(getExerciseGuide({ name: 'Barbell Hip Thrust' }).diagram, 'hip-thrust');
-  assert.equal(getExerciseGuide({ name: 'Hip Thrust Machine' }).diagram, undefined);
+  assert.equal(getExerciseGuide({ name: 'Hip Thrust Machine' }).diagram, 'machine-thrust');
   assert.equal(getExerciseGuide({ name: 'Leg Press' }).diagram, 'leg-press');
 });
 
@@ -112,4 +112,13 @@ test('splitting a series keeps volume, separates comparison identities and never
   assert.equal(plan.exercises[0].sets,4);
   const active = SessionSchema.parse(createSession(changed,0,'2026-03-23',DEFAULT_PROFILE,[]));
   assert.deepEqual(active.exercises.map(ex=>ex.logs[0].kg),[60,null]);
+});
+
+test('skipped sets cannot return as work during a swap',()=>{
+  const current=session();
+  current.exercises[0].logs[0].skipped=true;
+  const updated=replaceSessionExercise(current,current.exercises[0].key,row('hip-thrust'));
+  assert.equal(updated.exercises[0].logs.length,1);
+  current.exercises[0].logs[1].skipped=true;
+  assert.throws(()=>replaceSessionExercise(current,current.exercises[0].key,row('hip-thrust')),/skipped/);
 });

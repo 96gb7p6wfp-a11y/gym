@@ -1,4 +1,4 @@
-import { protectedSession, reviewSwap } from './exercise-swap.ts';
+import { protectedSession, reviewSwap, remainingSwapSets } from './exercise-swap.ts';
 import type { z } from 'zod';
 import {
   DEFAULT_PROFILE, ExerciseSchema, PlanDaySchema, CustomWorkoutSchema, SessionSchema,
@@ -117,8 +117,8 @@ export function replaceSessionExercise(session: EditableSession, key: string, re
   const index = findExercise(session, key);
   const original = session.exercises[index];
   const done = original.logs.filter((log) => log.done).length;
-  const remaining = original.logs.length - done;
-  if (remaining === 0) throw new Error('All sets are recorded. Add another exercise instead.');
+  const remaining = remainingSwapSets(original);
+  if (remaining === 0) throw new Error('All sets are recorded or skipped. Add another exercise instead.');
   if (done > 0 && session.exercises.length >= 40) throw new Error('Keep recorded sets. This workout already contains 40 exercises.');
   const review = reviewSwap(original, replacement, remaining, protectedSession(session));
   if (review.blocked) throw new Error(review.blocked);

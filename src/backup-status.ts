@@ -1,5 +1,6 @@
+import { scoped } from './pilot.ts';
 /** Device-local UI metadata. This never changes or certifies a training backup. */
-export const BACKUP_STATUS_KEY = 'setline.gym.backup-status.v1';
+export const BACKUP_STATUS_KEY = scoped('setline.gym.backup-status.v1');
 export const BACKUP_REMINDER_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 export const BACKUP_REMINDER_DISMISS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -8,6 +9,7 @@ export interface BackupStatus {
   firstSeenAt: number;
   lastExportAction?: { at: number; method: 'download-requested' | 'share-completed' };
   externalCopyConfirmedAt?: number;
+  matchedFileAt?: number;
   reminderDismissedUntil?: number;
 }
 
@@ -28,6 +30,7 @@ export function readBackupStatus(storage: Pick<MetadataStorage, 'getItem'>, now 
     (value.lastExportAction.method === 'download-requested' || value.lastExportAction.method === 'share-completed')) {
     status.lastExportAction = { at: value.lastExportAction.at, method: value.lastExportAction.method };
   }
+  if (timestamp(value.matchedFileAt) && value.matchedFileAt <= now) status.matchedFileAt = value.matchedFileAt;
   if (timestamp(value.externalCopyConfirmedAt) && value.externalCopyConfirmedAt <= now) status.externalCopyConfirmedAt = value.externalCopyConfirmedAt;
   if (timestamp(value.reminderDismissedUntil) && value.reminderDismissedUntil <= now + BACKUP_REMINDER_DISMISS_MS) status.reminderDismissedUntil = value.reminderDismissedUntil;
   return status;
@@ -63,4 +66,10 @@ export function invalidateBackupConfirmation(storage: MetadataStorage, now = Dat
 
 export function clearBackupStatus(storage: Pick<MetadataStorage, 'removeItem'>): void {
   storage.removeItem(BACKUP_STATUS_KEY);
+}
+
+// A successful share or a manual confirmation cannot prove file contents.
+// Keep workout reminders independent of the less frequent general reminder.
+export function workoutBackupDue(status: BackupStatus, latest: number, now = Date.now()) {
+  return latest > (status.matchedFileAt ?? 0) && (!status.reminderDismissedUntil || status.reminderDismissedUntil <= now);
 }

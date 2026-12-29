@@ -178,3 +178,55 @@ test('skip and restore have separate hit areas and restoring immediately allows 
   await button(page,'Complete Hack Squat set 2').tap();
   expect((await read(page)).exercises[0].logs.every(log => log.done)).toBe(true);
 });
+
+test('one deliberate target tap accepts a coached back-off without carrying the preceding touch',async({page})=>{
+  await seed(page);
+  await button(page,'Complete Hack Squat set 1').tap();
+  const next=button(page,'Log target Hack Squat set 2 at 52.5 kg for 4 reps');
+  await expect(next).toBeVisible();
+  expect((await read(page)).exercises[0].logs[1].done).toBe(false);
+  await next.scrollIntoViewIfNeeded();
+  if(process.env.PILOT_SHOTS) await page.screenshot({path:process.env.PILOT_SHOTS+'/target.png',scale:'css'});
+  await next.tap();
+  await expect.poll(async()=>(await read(page)).exercises[0].logs[1]).toMatchObject({done:true,kg:52.5,reps:4,rir:null});
+  await expect(page.locator('.rest-floating')).toHaveCount(0);
+});
+
+test('direct replacement previews only unskipped sets and retains the reviewed dose after reload',async({page})=>{
+  await seed(page);
+  await button(page,'Skip set 1').tap();
+  await button(page,'Replace Hack Squat').tap();
+  await page.getByPlaceholder('Search exercises').fill('leg press');
+  await button(page,'Select Leg Press').tap();
+  const review=page.getByRole('region',{name:'Review replacement'});
+  await expect(review.locator('strong')).toContainText('1 × 4–6 reps · RIR 3 · 210s rest');
+  if(process.env.PILOT_SHOTS) await page.screenshot({path:process.env.PILOT_SHOTS+'/swap.png',scale:'css'});
+  await button(page,'Replace exercise').tap();
+  await expect.poll(async()=>(await read(page)).exercises[0].name).toBe('Leg Press');
+  await page.reload();
+  const lift=(await read(page)).exercises[0];
+  expect(lift).toMatchObject({sets:1,targetRir:3,rest:210});
+  expect(lift.logs).toHaveLength(1);
+});
+
+test('Quick Log reuses an explicitly chosen setup and directly corrects reserve',async({page})=>{
+  await seed(page);
+  await page.evaluate(key=>{
+    const data=JSON.parse(localStorage[key]);
+    data.sessions[1].session.exercises[0].equipmentLabel='School sled';
+    localStorage[key]=JSON.stringify(data);
+  },store);
+  await page.reload();
+  await openSection(page,'Train');
+  await button(page,'Quick Log').tap();
+  await button(page,'Choose machine').tap();
+  await button(page,'School sled').tap();
+  await button(page,'Save equipment label').tap();
+  await expect(page.getByLabel('Set recommendation')).toContainText('School sled');
+  await page.locator('.row-effort summary').first().tap();
+  await button(page,'0 reps left for Hack Squat set 1').tap();
+  await button(page,'3 reps left for Hack Squat set 1').tap();
+  await expect.poll(async()=>(await read(page)).exercises[0].logs[0].rir).toBe(3);
+  await page.reload();
+  expect((await read(page)).exercises[0].equipmentLabel).toBe('School sled');
+});

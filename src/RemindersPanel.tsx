@@ -1,3 +1,4 @@
+import { scoped } from './pilot.ts';
 import * as React from 'react';
 import { Check, ChevronRight, Plus } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './components/ui';
@@ -44,7 +45,7 @@ function useRoutine() {
   }, []);
   React.useEffect(() => {
     void load();
-    const reload = (event: StorageEvent) => { if (event.key === 'setline.gym.v1' || event.key === null) void load(); };
+    const reload = (event: StorageEvent) => { if (event.key === scoped('setline.gym.v1') || event.key === null) void load(); };
     const refresh = () => void load();
     window.addEventListener('storage', reload);
     window.addEventListener(ROUTINE_CHANGED, refresh);

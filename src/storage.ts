@@ -1,3 +1,4 @@
+import { scoped, pilot } from './pilot.ts';
 import { checkBackupSize } from './backup-size.ts';
 import { createNewProfile } from './onboarding.ts';
 import { DEFAULT_PROFILE, NutritionPayloadSchema, ProfileSchema, SessionSchema } from './domain.js';
@@ -6,9 +7,9 @@ import { ExtraActivitySchema, type ActivityRecord } from './activities.ts';
 import { defaultReminderState, isTrackable, ReminderSchema, ReminderEntrySchema, type ReminderState, type ReminderRecord, type ReminderEntryRecord } from './reminders.ts';
 import { recoverSetupProfile, recoveredPlanDetails, setupRecoveryChanges, type SetupRecoveryChange, type SetupRecoveryScope } from './setup-recovery.ts';
 
-export const STORAGE_KEY = 'setline.gym.v1';
+export const STORAGE_KEY = scoped('setline.gym.v1');
 export { MAX_BACKUP_BYTES } from './backup-size.ts';
-export const PRE_RESTORE_KEY = 'setline.gym.pre-restore.v1';
+export const PRE_RESTORE_KEY = scoped('setline.gym.pre-restore.v1');
 
 export interface BackupPreview {
   exportedAt: string | null;
@@ -36,6 +37,7 @@ function parseBackup(text: string) {
   try { backup = JSON.parse(text); }
   catch { throw new Error('This file is not valid JSON. Choose a Setline backup.'); }
   if (!object(backup) || backup.app !== 'Setline' || backup.version !== 1) throw new Error('Choose a supported Setline backup.');
+  if (backup.pilot === true && !pilot) throw new Error('Pilot backup. Open the private pilot to restore this file safely.');
   if (!object(backup.data)) throw new Error('This is not a supported Setline backup.');
   return {
     data: parseState(backup.data),
@@ -46,7 +48,7 @@ function parseBackup(text: string) {
 
 function serializeBackup(state: LocalState | RecordValue, exportedAt: string) {
   const { restoreGeneration: _localGeneration, ...data } = state;
-  const text = JSON.stringify({ app: 'Setline', version: 1, exportedAt, data });
+  const text = JSON.stringify({ app: 'Setline', version: 1, ...(pilot ? { pilot: true } : {}), exportedAt, data });
   checkBackupSize(text);
   return text;
 }
@@ -560,9 +562,9 @@ export function createLocalClient(storage: StoragePort, initialProfile: unknown 
       externalInitialization = false;
     }
   }
-  function importBackup(text: string) {
+  function importBackup(text: string, expectedPrevious?: string | null) {
     const { source } = parseBackup(text);
-    replaceWithSafetyCopy({ ...source, restoreGeneration: crypto.randomUUID() });
+    replaceWithSafetyCopy({ ...source, restoreGeneration: crypto.randomUUID() }, { expectedPrevious });
   }
 
   function setupRecoveryState(text: string, scope: SetupRecoveryScope) {
@@ -645,7 +647,7 @@ export function requestLocalSync(path: string, payload?: unknown, defaultProfile
   return browserClient().requestSync(path, payload, defaultProfile);
 }
 export function exportBackup() { return browserClient().exportBackup(); }
-export function importBackup(text: string) { return browserClient().importBackup(text); }
+export function importBackup(text: string, expectedPrevious?: string | null) { return browserClient().importBackup(text, expectedPrevious); }
 export function exportRecovery() { return browserClient().exportRecovery(); }
 export function previousRestoreCopy() { return browserClient().previousRestoreCopy(); }
 export function hasPreviousRestoreCopy() { return browserClient().hasPreviousRestoreCopy(); }

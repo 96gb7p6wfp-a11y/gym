@@ -35,7 +35,7 @@ export function SupportPrivacy({ appVersion = 'Setline V18', reportInitiallyOpen
     <h3>Privacy & support</h3>
     <details className="data-settings__transfer">
       <summary>How your data is stored</summary>
-      <p>Setline stores your profile, plans, workouts, nutrition, routines, measurements, and preferences in this browser’s local storage. App files are cached for offline use. There is no Setline account or automatic cloud synchronization in this version.</p>
+      <p>Setline stores your profile, plans, workouts, nutrition, routines, measurements, and preferences in this browser’s local storage. When available, IndexedDB keeps up to three local recovery copies after completed workouts. Private pilot records are separate and stay here after exit. Deleting data affects only the current mode. App files are cached for offline use. There is no Setline account or automatic cloud synchronization in this version.</p>
       <p>The app does not upload your training records or include analytics tracking code. The hosting provider receives normal website requests, which can include your IP address and browser information. External links open services with their own privacy practices.</p>
       <p>Anyone with access to this browser or an exported backup may be able to read your records. A backup is a readable JSON file, not an encrypted vault. Keep it somewhere private. Browser storage can be removed by device cleanup, private-browsing restrictions, or clearing website data.</p>
       <p>Use Backup &amp; data in You to export, restore, or explicitly delete local records. Deleting records here does not delete files you exported elsewhere. Different addresses and devices do not share local records automatically.</p>

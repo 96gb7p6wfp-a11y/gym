@@ -130,9 +130,13 @@ test('exam week, cancellation, missed gym and surprise match apply without repla
   await calendar.getByLabel('Second end').fill('20:30');
   await calendar.getByLabel('Gym time including warm-up').selectOption('60');
   await calendar.locator('summary').filter({ hasText:/One-off changes/ }).tap();
-  for (const [kind,date] of [['cancelled','2026-11-24'],['match','2026-11-26'],['exam','2026-11-25'],['missed','2026-11-23']]) {
+  for (const [kind,date] of [['cancelled','2026-11-24'],['match','2026-11-26'],['exam','2026-11-25'],['missed','2026-11-23'],['practice','2026-11-28']]) {
     await calendar.getByRole('combobox',{name:'Change',exact:true}).selectOption(kind);
     await calendar.locator('input[type=date]').fill(date);
+    if (kind==='practice') {
+      await calendar.getByLabel('Practice starts · Berlin').fill('13:00');
+      await calendar.getByLabel('Practice ends · Berlin').fill('15:00');
+    }
     await button(page,'Add to schedule preview').tap();
   }
   await snap(page,'changes');
@@ -143,7 +147,8 @@ test('exam week, cancellation, missed gym and surprise match apply without repla
   const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).profile,key);
   expect(saved.plan[1].kind).toBe('sport');
   expect(saved.plan[3].kind).toBe('strength');
-  expect(saved.masterProgram.athleteCalendar.changes).toHaveLength(4);
+  expect(saved.masterProgram.athleteCalendar.changes).toHaveLength(5);
+  expect(saved.masterProgram.athleteCalendar.changes.at(-1)).toMatchObject({kind:'practice',startTime:'13:00',endTime:'15:00'});
   expect(saved.masterProgram.athleteCalendar.secondPractice.startTime).toBe('18:30');
   await snap(page,'exam');
   await button(page,'Start adjusted workout').tap();

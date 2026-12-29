@@ -1,3 +1,5 @@
+import { recentSetups } from './strength-context';
+import { scoped } from './pilot.ts';
 import { protectWorkoutTaps } from './workout-safety';
 import { SetActions, type SetActionsProps, type RampSet } from './SetActions';
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
@@ -116,7 +118,7 @@ export function FocusedWorkout({ onEndRest, onFinish, onRampChange, onAddSet, on
   useEffect(protectWorkoutTaps, []);
   const [savedView] = useState(() => {
     try {
-      const row = JSON.parse(localStorage.getItem('setline.active-view') ?? 'null');
+      const row = JSON.parse(localStorage.getItem(scoped('setline.active-view')) ?? 'null');
       if (!editing && row?.sessionId === sessionId && exercises.some(item => item.key === row.exerciseKey &&
           !item.stoppedForPain && item.logs.some(log => log.id === row.setId && !log.skipped && !log.done)))
         return { exerciseKey: String(row.exerciseKey), setId: String(row.setId), quick: row.layout === 'quick' };
@@ -265,7 +267,7 @@ export function FocusedWorkout({ onEndRest, onFinish, onRampChange, onAddSet, on
       const selected = exercise.logs.find(row => row.id === setId && !row.done && !row.skipped)
         ?? exercise.logs.find(row => !row.done && !row.skipped);
       try {
-        localStorage.setItem('setline.active-view', JSON.stringify({ sessionId, layout, exerciseKey, setId: selected?.id }));
+        localStorage.setItem(scoped('setline.active-view'), JSON.stringify({ sessionId, layout, exerciseKey, setId: selected?.id }));
       } catch { /* Display preferences must never block saving. */ }
     }
   }, [sessionId, editing, exerciseIndex, exerciseKey, position, setId, exercise, layout]);
@@ -296,9 +298,12 @@ export function FocusedWorkout({ onEndRest, onFinish, onRampChange, onAddSet, on
   const hasLastSetSuggestion = !log.done && Object.values(log.inputSources ?? {}).includes('last-set');
   // Explicitly accepting the displayed pair is an intent for this row only.
   // Never transfer a generic Complete click or keyboard repeat to another set.
-  const acceptRepeat = !completionReady && !editing && !log.done && !log.skipped && !log.coach &&
-    hasLastSetSuggestion && exercise.mode === 'weight' && !exercise.measurement && !exercise.quantityUnit &&
-    log.kg != null && log.kg > 0 && !!log.reps && lastSet && !canCopyLast;
+  const acceptTarget = !!(log.coach && !exercise.painReview && !exercise.stoppedForPain &&
+    log.coach.kg === log.kg && log.coach.reps === log.reps && lastSet?.patch.kg && log.kg && log.kg <= lastSet.patch.kg &&
+    !exercise.superset && !exercise.preparationOnly && !['quality','baseline'].includes(log.coach.reason));
+  const acceptRepeat = !completionReady && !editing && !log.done && !log.skipped && (acceptTarget ||
+    (!log.coach && hasLastSetSuggestion && !canCopyLast)) && exercise.mode === 'weight' && !exercise.measurement && !exercise.quantityUnit &&
+    log.kg != null && log.kg > 0 && !!log.reps && lastSet;
   const libraryExercise = findLibraryExercise(exercise);
   const qualityCue = setQualityCue({ ...exercise, category: libraryExercise?.category },
     exercise.preparationOnly || recommendation.kind === 'reduce' || context?.lowFatigueSession
@@ -551,7 +556,7 @@ export function FocusedWorkout({ onEndRest, onFinish, onRampChange, onAddSet, on
           <p>{pair.kind === 'superset' ? `Move to the partner, then rest ${pair.restAfterRound} sec after the pair. Rest longer if needed.` : exercise.restRange ? `${exercise.restRange} rest before ${exercise.key === pair.first.key ? pair.second.name : setIndex + 1 < rounds ? 'the next round' : 'the next movement'}` : exercise.rest > 0 ? `${exercise.rest % 60 === 0 ? `${exercise.rest / 60} min` : `${exercise.rest} sec`} rest between steps` : 'Follow your planned rest'}</p>
         </div>}
         {athleteMode && pair?.kind === 'superset' && !pairedSet && <p className="small-note">Extra standalone set · keep your normal rest.</p>}
-        {coached && <SetCoach coaching={coaching} exercise={exercise} index={setIndex} prior={prior} onPain={onPain} />}
+        {coached && <SetCoach trend={recommendation.trend} coaching={coaching} exercise={exercise} index={setIndex} prior={prior} onPain={onPain} />}
         {coached && (exercise.painReview || exercise.stoppedForPain) ? null : allSetsOpen ? (
           <div className="focused-workout__all-sets">{renderAllSets(exercise, Math.max(0, exerciseIndex))}</div>
         ) : (
@@ -613,7 +618,7 @@ export function FocusedWorkout({ onEndRest, onFinish, onRampChange, onAddSet, on
                 disabled={!completionReady || !!log.skipped}
                 aria-label={`${log.done ? 'Undo' : 'Complete'} ${exercise.name} set ${setIndex + 1}`} onClick={completeSet}>
                 {log.done ? <RotateCcw size={19} aria-hidden="true" /> : !acceptRepeat && <Check size={20} aria-hidden="true" />}
-                {log.skipped ? 'Set skipped' : log.done ? 'Undo set' : acceptRepeat ? (onEndRest ? 'Resting · edit or repeat below' : 'Edit or repeat below') : !completionReady && onEndRest ? 'Resting · end rest to log' : 'Complete set'}
+                {log.skipped ? 'Set skipped' : log.done ? 'Undo set' : acceptRepeat ? acceptTarget ? 'Edit or log target below' : (onEndRest ? 'Resting · edit or repeat below' : 'Edit or repeat below') : !completionReady && onEndRest ? 'Resting · end rest to log' : 'Complete set'}
               </button>
                 {((!coached && previousMetric) || reuse || canCopyLast) && <div className="focused-set-reference">
                   {!coached && previousMetric && <span className="focused-exercise__previous">Previous · {prior?.session.date}{needsMachineLabel(exercise) ? ' · verify setup' : exercise.equipmentLabel && ' · ' + exercise.equipmentLabel}<b>{previousMetric}</b></span>}
@@ -634,10 +639,10 @@ export function FocusedWorkout({ onEndRest, onFinish, onRampChange, onAddSet, on
                     }}><RotateCcw size={15} aria-hidden="true" /><span>Use last set</span></button>}
                 </div>}
               {acceptRepeat && <button type="button" className="btn repeat-last" key={log.id}
-                aria-label={`Repeat ${exercise.name} set ${setIndex + 1} at ${log.kg} kg for ${log.reps} reps`}
+                aria-label={`${acceptTarget ? 'Log target' : 'Repeat'} ${exercise.name} set ${setIndex + 1} at ${log.kg} kg${exercise.loadBasis ? ' per hand' : ''} for ${log.reps} reps`}
                 onKeyDown={event => { if (event.repeat) event.preventDefault(); }}
                 onClick={() => { armSet(exercise.key, log.id); completeSet(); }}>
-                <Check size={20} aria-hidden="true" />Repeat {log.kg} kg × {log.reps}{onEndRest ? ' now' : ''}
+                <Check size={20} aria-hidden="true" />{acceptTarget ? 'Log' : 'Repeat'} {log.kg} kg{exercise.loadBasis ? '/hand' : ''} × {log.reps}{onEndRest ? ' now' : ''}
               </button>}
               {!acceptRepeat && hasLastSetSuggestion && <p className="focused-draft-suggestion" aria-label="Current set suggestion">{completionReady ? 'Last-set suggestion · editable' : onEndRest ? 'Last-set suggestion · finish or skip rest to log' : 'Last-set suggestion · review, then tap Ready'}</p>}
               {!editing && setFeedback && <p className="focused-completion-receipt" role="status" aria-label="Set completion" aria-atomic="true">
@@ -721,7 +726,7 @@ export function FocusedWorkout({ onEndRest, onFinish, onRampChange, onAddSet, on
       </div>
       </div>
       {equipmentExercise && onEquipmentChange && <EquipmentLabelEditor open onOpenChange={open => { if (!open) setEquipmentTarget(null); }}
-        exerciseName={equipmentExercise.name} label={equipmentExercise.equipmentLabel}
+        recent={recentSetups(equipmentExercise,sessions,date)} completed={equipmentExercise.logs.some(log=>log.done)} exerciseName={equipmentExercise.name} label={equipmentExercise.equipmentLabel}
         onSave={label => onEquipmentChange(equipmentExercise.key, label)} />}
     </div>
   );

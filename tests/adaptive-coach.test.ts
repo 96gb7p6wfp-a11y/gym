@@ -97,6 +97,12 @@ test('fatigue changes the executable dose once and hard sport protects Sunday', 
   const sunday = profile.plan[6];
   assert.equal(v10Readiness(sunday,'yellow').kind,'recovery');
   assert.equal(v10RecoveryAdvice('2026-11-22', sunday, [], [{ date:'2026-11-20', status:'completed', trainingExposure:{ sessionRpe:9 } }], [])?.caution, true);
+  const sport = v10RecoveryAdvice('2026-11-22',sunday,[],[
+    {date:'2026-11-20',status:'completed',trainingExposure:{sport:'volleyball',contactSource:'recorded',hardJumpContacts:32,sessionRpe:9}},
+    {date:'2026-11-21',status:'completed',trainingExposure:{sport:'pe',contactSource:'estimate',hardJumpContacts:22}},
+  ],[]);
+  assert.match(sport!.detail,/32 recorded hard jumps/);
+  assert.ok(sport?.skipExtras);
   assert.ok(adaptStrengthDose(profile.plan[0], false, true).exercises.length < profile.plan[0].exercises.length);
 });
 

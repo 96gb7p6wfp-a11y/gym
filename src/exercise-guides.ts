@@ -32,7 +32,7 @@ export interface ExerciseGuideContent {
   displayName: string;
   instructions: { equipment: string; setup: string; movement: string; keyCue: string; avoid: string; purpose: string };
   isAmbiguous?: boolean;
-  diagram?: 'overhead-slam' | 'forward-throw' | 'drop-jump' | 'leg-press' | 'hip-thrust' | 'machine-press' | 'db-bench' | 'pulldown';
+  diagram?: 'overhead-slam' | 'forward-throw' | 'drop-jump' | 'leg-press' | 'hip-thrust' | 'machine-press' | 'db-bench' | 'pulldown' | 'machine-thrust' | 'hack-squat';
   techniqueReference?: { label: string; url: string };
   isGeneric: boolean;
   loading: ExerciseLoadingGuidance;
@@ -1190,6 +1190,8 @@ export function getExerciseGuide(exercise: GuideExercise): ExerciseGuideContent 
       : !choice && movement?.id === 'machine-chest-press' ? { diagram: 'machine-press' as const }
       : !choice && movement?.id === 'dumbbell-bench-press' ? { diagram: 'db-bench' as const }
       : !choice && movement?.id === 'lat-pulldown' ? { diagram: 'pulldown' as const }
+      : !choice && movement?.id === 'hack-squat' ? { diagram: 'hack-squat' as const }
+      : !choice && movement?.id === 'hip-thrust-machine' ? { diagram: 'machine-thrust' as const }
       : !choice && movement?.id === 'leg-press' ? { diagram: 'leg-press' as const }
       : !choice && movement?.id === 'hip-thrust' ? { diagram: 'hip-thrust' as const }
       : !choice && movement?.id === 'drop-jump' ? { diagram: 'drop-jump' as const } : {}),

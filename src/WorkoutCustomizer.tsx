@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, ArrowRight, ChevronRight, Dumbbell, Ellipsis, Plus,
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './components/ui';
 import { findLibraryExercise, toPlanExercise, type LibraryExercise } from './exercise-library';
 import { addSessionExercise, adjustSessionSets, moveSessionExercise, removeSessionExercise, replaceSessionExercise, type EditableSession } from './workout-customization';
-import { protectedSession } from './exercise-swap';
+import { protectedSession, remainingSwapSets } from './exercise-swap';
 import { markSetInput } from './set-autofill';
 import type { ReadinessEntry } from './performance-data';
 import './workout-customizer.css';
@@ -46,7 +46,9 @@ export function WorkoutCustomizer({ directSwap, onSwapHandled, availableEquipmen
   const locked = busy || disabled;
   const exercise = session.exercises.find(row => row.key === selectedKey);
   const done = exercise?.logs.filter(log => log.done).length ?? 0;
-  const remaining = exercise?.logs.filter(log => !log.done).length ?? 0;
+  const replacement = library?.kind === 'replace' || library?.kind === 'alternative'
+    ? session.exercises.find(row => row.key === library.key) : undefined;
+  const remaining = exercise ? remainingSwapSets(exercise) : 0;
 
   function close() { onSelectedKeyChange(null); setView('menu'); setError(''); }
   async function change(next: EditableSession) {
@@ -133,9 +135,9 @@ export function WorkoutCustomizer({ directSwap, onSwapHandled, availableEquipmen
           selecting.current = false;
         }
       }} onSelect={choose} title={library?.kind === 'alternative' ? 'Add an alternative' : undefined}
-        remainingSets={remaining} protect={protectedSession(session)}
+        remainingSets={replacement && library?.kind === 'replace' ? remainingSwapSets(replacement) : undefined} protect={protectedSession(session)}
         confirmationLabel={library?.kind === 'alternative' ? 'Add an alternative' : undefined}
-        replacementFor={library?.kind === 'replace' || library?.kind === 'alternative' ? session.exercises.find(row => row.key === library.key) : undefined} />
+        replacementFor={replacement} />
     </Suspense>}
     <Dialog open={sessionOpen} onOpenChange={(open: boolean) => { if (!busy) setSessionOpen(open); }}>
       <DialogContent className="app-dialog workout-options-sheet"><DialogHeader className=""><DialogTitle className="">Your session</DialogTitle><DialogDescription className="">Adjust to how you feel. Consistency beats extra fatigue.</DialogDescription></DialogHeader>

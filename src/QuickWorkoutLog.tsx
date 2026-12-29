@@ -172,6 +172,10 @@ function QuickSetRow({ sessionId, exercise, log, index, previous, onSet, onDone,
       <details className="row-effort">
         <summary>Effort · {log.rir == null ? 'Set RIR' : 'RIR ' + log.rir}{log.formBreak && ' · Form broke down'}</summary>
         <div>
+          <div className="quick-reserve" role="group" aria-label={'Quick effort for ' + name}>
+            {[0,1,2,3,4,5].map(rir => <button key={rir} type="button" aria-pressed={log.rir===rir}
+              aria-label={rir+' reps left for '+name} onClick={()=>edit({rir:log.rir===rir ? null : rir})}>{rir}</button>)}
+          </div>
           <label>Reps left
             <select aria-label={'Effort for ' + name} value={log.rir ?? ''} onChange={event => edit({rir: event.target.value === '' ? null : Number(event.target.value)})}>
               <option value="">Clear</option>
@@ -259,12 +263,14 @@ function QuickExercise(props: QuickWorkoutLogProps & { exercise: FocusedExercise
       {!coached && <p>{exercise.target}{exercise.perSide ? ' per side' : ''}</p>}
       {!coached && exercise.key.startsWith('master-v10-') && exercise.cue && ['Speed', 'Power', 'Technique', 'Jump'].includes(exercise.group) &&
           <p className="small-note">{exercise.cue}</p>}
+      {onEquipment && !props.editing && needsMachineLabel(exercise) && kind === 'weight' &&
+        <button type="button" className="text-button" onClick={()=>onEquipment(exercise.key)}>Choose machine</button>}
       {!coached && needsMachineLabel(exercise) && previous(exercise, 0) &&
         <p className="quick-exercise__equipment">Setup unlabelled · verify before reusing</p>}
       {exercise.equipmentLabel && <p className="quick-exercise__equipment">{exercise.equipmentLabel}</p>}
     </header>
     {coached && (active >= 0 || exercise.stoppedForPain) &&
-      <SetCoach coaching={props.coaching} exercise={exercise} index={Math.max(0, active)} prior={previous(exercise, exercise.logs[active]?.originalSetIndex ?? active)} onPain={props.onPain} />}
+      <SetCoach trend={recommendation.trend} coaching={props.coaching} exercise={exercise} index={Math.max(0, active)} prior={previous(exercise, exercise.logs[active]?.originalSetIndex ?? active)} onPain={props.onPain} />}
     {!(coached && (exercise.stoppedForPain || exercise.painReview)) && <>
     <div className={`quick-log-head${singleQuantity ? ' quick-log-head--single' : ''}`} aria-hidden="true">
       <span>Set</span><span>Previous</span>

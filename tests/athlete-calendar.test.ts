@@ -121,3 +121,25 @@ test('one-off disruptions overlay just the affected dates, including exam weeks 
   assert.equal(resolveMasterProgramPlan(base, {...settings, matchWeeks:[]}, '2026-03-30')[0].kind,'strength');
   assert.equal(JSON.stringify(base),before);
 });
+
+test('practice can move once to a Saturday or replace a gym day without duplicating volume',async()=>{
+  const {courtAt}=await import('../src/athlete-calendar.ts');
+  const calendar=initialCalendar();
+  calendar.changes=[{kind:'cancelled',date:'2026-03-27'},
+    {kind:'practice',date:'2026-03-28',startTime:'10:00',endTime:'11:15'},
+    {kind:'practice',date:'2026-03-25',startTime:'16:00',endTime:'18:15'}];
+  const settings={version:1 as const,revision:'10' as const,eliteV12:true as const,athleteCalendar:calendar,
+    startDate:'2026-03-16',matchWeeks:[],clearance:{impact:'cleared' as const,heavyLifting:'cleared' as const}};
+  const base=arrangeAthleteWeek(createV12VolleyballMasterPlan(),calendar);
+  const week=resolveMasterProgramPlan(base,settings,'2026-03-25');
+  assert.equal(week[4].kind,'recovery');
+  assert.equal(week[5].kind,'sport');
+  assert.equal(week[5].minutes,75);
+  assert.equal(week[2].kind,'sport');
+  assert.equal(week[2].extraSession,undefined);
+  assert.equal(courtAt(calendar,'2026-03-28',calendar.practice)?.startTime,'10:00');
+  const following=resolveMasterProgramPlan(base,settings,'2026-04-01');
+  assert.equal(following[2].kind,'strength');
+  assert.equal(following[4].kind,'sport');
+  assert.equal(following[5].kind,'recovery');
+});

@@ -12,12 +12,13 @@ export interface WorkoutCompletionProps {
   onDone?: () => void;
   onStretch?: () => void;
   cooldownPreview?: string;
+  courtTomorrow?: boolean;
   volleyballSchedule?: { days: readonly number[] };
 }
 const number = (value: number) => value.toLocaleString('en-GB', { maximumFractionDigits: 1 });
 
 /** Read-only feedback on the saved workout. Finishing never changes past records. */
-export function WorkoutCompletion({ session, sessions, onDone, onStretch, cooldownPreview, volleyballSchedule }: WorkoutCompletionProps) {
+export function WorkoutCompletion({ session, sessions, onDone, onStretch, cooldownPreview, volleyballSchedule, courtTomorrow }: WorkoutCompletionProps) {
   const achievements = getWorkoutAchievements(session, sessions);
   const duration = Math.max(0, sessionDuration(session));
   const sets = completedSets(session);
@@ -26,13 +27,13 @@ export function WorkoutCompletion({ session, sessions, onDone, onStretch, cooldo
   const volume = loggedVolume(session.exercises);
   const day = new Date(`${session.date}T12:00:00Z`);
   const nextDay = ((day.getUTCDay() + 6) % 7 + 1) % 7;
-  const volleyballTomorrow = (volleyballSchedule?.days ?? [1, 4]).includes(nextDay);
+  const volleyballTomorrow = courtTomorrow ?? (volleyballSchedule?.days ?? [1, 4]).includes(nextDay);
   const cue = recoveryOnly ? 'Recovery recorded. Keep the rest of your day easy.'
     : volleyballTomorrow ? 'Volleyball tomorrow. Keep extra leg work light and recover well.'
     : session.kind === 'sport' ? 'Refuel, rehydrate and keep extra jumps light if your legs feel heavy.'
       : 'Refuel and hydrate before your next session.';
   const { highlight, newRecordCount } = achievements;
-  const recap = effortRecap(session);
+  const recap = effortRecap(session,sessions);
 
   return <section className="workout-completion" aria-label="Workout complete summary" data-has-records={newRecordCount > 0}>
     <div className="workout-completion__result field-surface">

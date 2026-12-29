@@ -29,8 +29,9 @@ const guidance = {
   technique: 'Baseline week. Rehearse the lower end of the range.',
 };
 
-export function SetCoach({ exercise, index, prior, onPain, coaching }: {
+export function SetCoach({ exercise, index, prior, onPain, coaching, trend }: {
   coaching?: Coaching;
+  trend?: string;
   exercise: FocusedExercise; index: number; prior: PreviousPerformance | null; onPain?: PainAction;
 }) {
   const log = exercise.logs[index];
@@ -95,6 +96,7 @@ export function SetCoach({ exercise, index, prior, onPain, coaching }: {
       <details>
         <summary>{manual && !log.done ? 'Manual entry kept' : 'Why this target?'}</summary>
         {(!previous || (!delta && !repDelta)) && <span className="set-coach__why">{note}</span>}
+        {trend && !quality && <span>{trend}</span>}
         {last && !quality && <span>Last today · {formatPreviousSet(exercise, last)}{last.rir != null && ' · RIR ' + last.rir}{last.formBreak && ' · form broke down'}</span>}
         {!quality && <span>Too hard? Reduce one step or stop earlier. Too easy? Record your actual reserve before adding weight.</span>}
         <span>{exercise.logs.length} {exercise.logs.length === 1 ? 'set' : 'sets'} × {exercise.target}{exercise.perSide && ' / side'} · {reserve}</span>

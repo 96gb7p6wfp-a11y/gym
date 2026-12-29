@@ -1,7 +1,8 @@
+import { scoped } from './pilot.ts';
 import { z } from 'zod';
 import { ProfileSchema, SessionSchema } from './domain.js';
 
-const key = 'setline.preparing.v1';
+const key = scoped('setline.preparing.v1');
 const pending = z.object({
   version: z.number().int().nonnegative(),
   draft: ProfileSchema.shape.sessionDrafts.unwrap().innerType().element,

@@ -26,7 +26,11 @@ export function v10RecoveryAdvice(date: string, plan: PlanDay, reports: readonly
     : hard ? 'Recent training was logged as hard. Recheck fatigue before adding load or jumps.'
     : sunday ? 'Check recovery after Friday PE and volleyball. Choose rest or mobility if fatigue remains.'
     : 'Check soreness and movement quality. Stop painful work and seek guidance if symptoms worsen.';
-  return { detail, sunday, pain, caution: pain || sore || hard || nearPractice, skipExtras: pain || sore || hard || legSymptoms || nearPractice };
+  const contacts = recent.reduce((sum, {trainingExposure: entry}) =>
+    entry?.contactSource === 'recorded' && (entry.sport === 'volleyball' || entry.sport === 'pe')
+      ? sum + (entry.hardJumpContacts ?? 0) : sum, 0);
+  const workload = contacts ? ` Court and PE since ${after} · ${contacts} recorded hard jump${contacts === 1 ? '' : 's'}.` : '';
+  return { detail: detail + workload, sunday, pain, caution: pain || sore || hard || nearPractice, skipExtras: pain || sore || hard || legSymptoms || nearPractice };
 }
 
 const movements = new Map([

@@ -7,6 +7,7 @@ const clock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(key =>
   Number.isFinite(Date.parse(key)) && new Date(key).toISOString().slice(0, 10) === key);
 const exception = z.discriminatedUnion('kind', [
+  z.object({ date, kind: z.literal('practice'), startTime: clock, endTime: clock }),
   z.object({ date, kind: z.literal('match'), startTime: clock }),
   z.object({ date, kind: z.literal('cancelled') }),
   z.object({ date, kind: z.literal('missed') }),
@@ -22,7 +23,8 @@ export const AthleteCalendarSchema = z.object({
   secondPractice: z.object({ startTime: clock, endTime: clock }).refine(row => row.endTime > row.startTime).optional(),
   changes: z.array(exception).max(500).refine(rows =>
     new Set(rows.map(row => row.date + (row.kind === 'exam' ? 'exam' : 'day'))).size === rows.length &&
-    rows.every(row => row.kind !== 'match' || new Date(row.date).getUTCDay() !== 0)).optional(),
+    rows.every(row => (row.kind !== 'practice' || row.startTime < row.endTime) &&
+      (!(row.kind === 'match' || row.kind === 'practice') || new Date(row.date).getUTCDay() !== 0))).optional(),
   peDays: days, studyDays: days,
   minutes: z.union([z.literal(30), z.literal(45), z.literal(60)]).optional(),
 });
@@ -55,6 +57,7 @@ export function nearMatch(calendar: AthleteCalendar | undefined, key: string) {
 export function courtAt(calendar: AthleteCalendar | undefined, key: string, fallback: AthleteCalendar['practice']) {
   const day = (new Date(key).getUTCDay() + 6) % 7;
   const change = dayChange(calendar, key);
+  if (change?.kind === 'practice') return { startTime: change.startTime, endTime: change.endTime, match: false };
   if (change?.kind === 'match') return { startTime: change.startTime, endTime: '23:59', match: true };
   const practice = calendar?.practice ?? fallback;
   if (change?.kind === 'cancelled' || !practice.days.includes(day)) return;

@@ -135,3 +135,13 @@ test('a stale tab cannot overwrite an older restored profile with a colliding re
   assert.equal(JSON.parse(reloadedTab.exportBackup()).data.profile.bodyWeight, 74);
   assert.equal(JSON.parse(reloadedTab.exportBackup()).data.restoreGeneration, undefined, 'device-local generation stays out of portable backups');
 });
+
+test('pilot reminder relies on an exact file match and respects snooze without treating a share as a match',async()=>{
+  const {workoutBackupDue,recordBackupAction,dismissBackupReminder,confirmExternalBackup}=await import('../src/backup-status.ts');
+  const base={version:1 as const,firstSeenAt:1000};
+  assert.equal(workoutBackupDue(recordBackupAction(base,'share-completed',1200),1100,1300),true);
+  assert.equal(workoutBackupDue(confirmExternalBackup(base,1200),1100,1300),true);
+  assert.equal(workoutBackupDue({...base,matchedFileAt:1200},1100,1300),false);
+  assert.equal(workoutBackupDue({...base,matchedFileAt:1200},1250,1300),true);
+  assert.equal(workoutBackupDue(dismissBackupReminder(base,1200),1100,1300),false);
+});

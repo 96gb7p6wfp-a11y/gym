@@ -14,6 +14,7 @@ const EMPTY_HISTORY: readonly ReportSession[] = Object.freeze([]);
 export function progressionConfigurationKey(exercise: ProgressionExercise | undefined): string {
   if (!exercise) return '';
   const configuration = {
+    loadBasis:exercise.loadBasis, seriesRole:exercise.seriesRole,
     key: exercise.key, name: exercise.name, group: exercise.group, target: exercise.target,
     mode: exercise.mode, measurement: exercise.measurement, quantityUnit: exercise.quantityUnit,
     targetRpe: exercise.targetRpe, perSide: exercise.perSide, exerciseId: exercise.exerciseId,

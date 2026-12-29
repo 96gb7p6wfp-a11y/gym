@@ -1,5 +1,6 @@
+import { scoped } from './pilot.ts';
 /** A reload restores this tab's timer without sharing it with another app tab. */
-export const REST_DEADLINE_KEY = 'setline.rest-deadline.v1';
+export const REST_DEADLINE_KEY = scoped('setline.rest-deadline.v1');
 const MAX_REST_AGE = 24 * 60 * 60 * 1000;
 type TimerStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 

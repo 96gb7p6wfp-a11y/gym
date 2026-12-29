@@ -1,6 +1,7 @@
+import { scoped } from './pilot.ts';
 import type { SetCompletionTarget } from './set-completion';
-const KEY='setline.last-completed-set.v16';
-const REST_OWNER='setline.rest-owner.v16';
+const KEY=scoped('setline.last-completed-set.v16');
+const REST_OWNER=scoped('setline.rest-owner.v16');
 function read(key:string):SetCompletionTarget|null {
  try {const value=JSON.parse(window.sessionStorage.getItem(key)??'null');return value&&['sessionId','exerciseKey','setId'].every(field=>typeof value[field]==='string'&&value[field].length>0&&value[field].length<=120)?value:null;}catch{return null;}
 }
