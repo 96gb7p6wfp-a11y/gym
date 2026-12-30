@@ -11,6 +11,8 @@ export interface PerformanceExerciseReference {
   quantityUnit?: string;
   prescribedDistanceM?: number;
   equipmentLabel?: string;
+  loadBasis?: string;
+  seriesRole?: string;
 }
 
 /** An absent identity remains unknown; older records never inherit a machine label. */
@@ -28,7 +30,9 @@ export function exercisePerformanceIdentity(exercise: PerformanceExerciseReferen
   if (id === 'incline-machine-press' && ['incline chest press', 'incline machine press'].includes(name)) name = 'incline machine press';
   return JSON.stringify([id, name,
     exercise.mode, exercise.measurement ?? null, Boolean(exercise.perSide), exercise.quantityUnit ?? null,
-    normalizeEquipmentLabel(exercise.equipmentLabel), exercise.prescribedDistanceM ?? null]);
+    normalizeEquipmentLabel(exercise.equipmentLabel), exercise.prescribedDistanceM ?? null,
+    ...(exercise.loadBasis ? [exercise.loadBasis] : []),
+    ...(exercise.seriesRole ? [exercise.seriesRole] : [])]);
 }
 
 export function areComparableExercises(a: PerformanceExerciseReference, b: PerformanceExerciseReference): boolean {

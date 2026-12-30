@@ -14,6 +14,7 @@ import {
   parseActivityFile,
   type ImportCandidate,
 } from './activity-import';
+import { LiftImport, type SaveLiftHistory } from './LiftTransfer';
 import './import.css';
 
 export interface ActivityImportProps {
@@ -24,6 +25,7 @@ export interface ActivityImportProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   hideLauncher?: boolean;
+  onSaveLifts?: SaveLiftHistory;
 }
 
 type ImportRow = {
@@ -87,7 +89,7 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Could not read this activity file.';
 }
 
-export function ActivityImport({ bodyWeight, records, onImport, disabled = false, open: controlledOpen, onOpenChange, hideLauncher = false }: ActivityImportProps) {
+export function ActivityImport({ onSaveLifts, bodyWeight, records, onImport, disabled = false, open: controlledOpen, onOpenChange, hideLauncher = false }: ActivityImportProps) {
   const id = useId();
   const parsingId = useRef(0);
   const [internalOpen, setInternalOpen] = useState(false);
@@ -221,6 +223,7 @@ export function ActivityImport({ bodyWeight, records, onImport, disabled = false
             <DialogTitle className="">Import activities</DialogTitle>
             <DialogDescription className="">Choose activity exports, review the details, then save. Everything is processed on your device.</DialogDescription>
           </DialogHeader>
+          {onSaveLifts && <LiftImport onSave={onSaveLifts} disabled={busy || disabled} />}
           <details className="activity-import-help">
             <summary>How to export from Strava or Adidas Running</summary>
             <p><strong>Strava:</strong> Open an activity on the website → menu → Export GPX or Export Original. For several activities, use the account data export and choose its activities CSV.</p>

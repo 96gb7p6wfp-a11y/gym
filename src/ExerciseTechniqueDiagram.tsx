@@ -1,10 +1,95 @@
 import { useId } from 'react';
 
-export type TechniqueDiagram = 'overhead-slam' | 'forward-throw' | 'drop-jump';
+export type TechniqueDiagram = 'overhead-slam' | 'forward-throw' | 'drop-jump' | 'leg-press' | 'hip-thrust' | 'machine-press' | 'db-bench' | 'pulldown' | 'machine-thrust' | 'hack-squat';
 
 /** Original direction schematics, not a photograph, diagnostic or full technique model. */
 export function ExerciseTechniqueDiagram({ variant }: { variant: TechniqueDiagram }) {
   const marker = `technique-arrow-${useId().replace(/:/g, '')}`;
+  if (variant === 'machine-press' || variant === 'db-bench' || variant === 'pulldown') {
+    const bench = variant === 'db-bench', pull = variant === 'pulldown';
+    const cue = bench ? 'With shoulders supported, press the dumbbells above the chest. Keep wrists stacked over elbows.'
+      : pull ? 'Draw the bar toward the upper chest, elbows down. Keep the torso steady.'
+      : 'Keep your back against the pad. Press the handles forward at chest height.';
+    return <figure className="technique-diagram">
+      <svg viewBox="0 0 340 142" role="img" aria-label={cue}>
+        <g className="technique-diagram__body" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M155 66H183M174 57L183 66 174 75" className="technique-diagram__direction" />
+          {[false,true].map(end => <g key={String(end)} transform={end ? 'translate(183 0)' : undefined}>
+            {bench ? <>
+              <path className="technique-diagram__surface" d="M10 92H103M30 92V130M87 92V130" />
+              <circle cx="23" cy="79" r="9" />
+              <path d="M34 79H84L119 76 129 128H144" />
+              <path d={end ? 'M42 79L47 50 49 23' : 'M42 79L65 86V56'} />
+              <path className="technique-diagram__direction" d={end ? 'M39 22H59M39 16V28M59 16V28' : 'M55 55H75M55 49V61M75 49V61'} />
+            </> : pull ? <>
+              <circle cx="76" cy="45" r="9" />
+              <path className="technique-diagram__surface" d="M45 95H107M77 95V130" />
+              <path d="M76 55V88M76 88L55 103V131H45M76 88L97 103V131H107" />
+              <path d={end ? 'M36 58L44 83 63 60H89L108 83 116 58' : 'M36 14L47 40 63 60H89L105 40 116 14'} />
+              <path className="technique-diagram__direction" d={end ? 'M22 58H130M76 58V4' : 'M22 14H130M76 14V4'} />
+            </> : <>
+              <path className="technique-diagram__surface" d="M31 25V99H87M58 99V129" />
+              <circle cx="45" cy="29" r="9" />
+              <path d="M45 39V90H90L100 130H115" />
+              <path d={end ? 'M45 49L79 54 113 50' : 'M45 49L35 66 64 51'} />
+              <path className="technique-diagram__direction" d={end ? 'M113 38V62' : 'M64 39V63'} />
+            </>}
+          </g>)}
+        </g>
+      </svg><figcaption>{cue}</figcaption>
+    </figure>;
+  }
+  if (variant === 'hack-squat') {
+    const cue = 'Hack squat · Keep your back supported and heels down as the carriage moves along its rails.';
+    return <figure className="technique-diagram">
+      <svg viewBox="0 0 340 155" role="img" aria-label={cue}>
+        <g className="technique-diagram__body" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M155 72H183M174 63L183 72 174 81" className="technique-diagram__direction" />
+          {[false,true].map(end => <g key={String(end)} transform={end ? 'translate(183 0)' : undefined}>
+            <path className="technique-diagram__surface" d="M12 16L109 135M12 144H145M76 146L143 97" />
+            <g transform={end ? 'translate(47,44)' : 'translate(72,75)'}>
+              <path className="technique-diagram__surface" d="M-21 -10L16 36M-21 -10L-7 -20" />
+              <circle cx="-7" cy="-19" r="8" />
+              <path d="M-4 -9L21 23M1 -4L23 -4L10 -15" />
+            </g>
+            <path d={end ? 'M68 67L96 91L107 119L122 108' : 'M93 98L120 81L107 119L122 108'} />
+            <path className="technique-diagram__direction" d="M24 89L9 70L10 81M9 70L20 73" />
+          </g>)}
+        </g>
+      </svg><figcaption>{cue}<span>Direction only · Learn the safety catches on your machine first.</span></figcaption>
+    </figure>;
+  }
+  if (variant === 'hip-thrust' || variant === 'leg-press' || variant === 'machine-thrust') {
+    const press = variant === 'leg-press';
+    const cue = press ? 'Keep hips against the seat. Press through the full foot and keep knees soft.'
+      : variant === 'machine-thrust' ? 'Hip thrust machine · Keep feet stable. Extend the hips without arching the lower back.'
+      : 'Brace the upper back on the bench. Raise hips until shoulders, hips and knees align.';
+    return <figure className="technique-diagram">
+      <svg viewBox="0 0 340 135" role="img" aria-label={cue}>
+        <g className="technique-diagram__body" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M155 66H183M174 57L183 66 174 75" className="technique-diagram__direction" />
+          {[false, true].map(end => <g key={String(end)} transform={end ? 'translate(183 0)' : undefined}>
+            {press ? <>
+              <path className="technique-diagram__surface" d="M10 40 47 110H85M12 124H150M66 110V124M72 114 155 32" />
+              <circle cx="23" cy="33" r="8" />
+              <path d="M28 43 57 101M34 54 37 78 54 94" />
+              <path d={end ? 'M57 101 89 60 136 37 130 27' : 'M57 101 57 51 108 66 102 56'} />
+              <path className="technique-diagram__direction" d={end ? 'M124 12 150 51' : 'M96 41 122 80'} />
+            </> : <>
+              <path className="technique-diagram__surface" d="M10 125H153M11 70H50V78H11ZM17 78V125M44 78V125" />
+              <circle cx="27" cy="54" r="8" />
+              <path d={end ? 'M37 60 80 62 126 62 126 122H140M44 61 66 52 82 59'
+                : 'M37 60 69 94 110 72 126 122H140M44 66 61 75 69 89'} />
+              {variant === 'machine-thrust'
+                ? <path className="technique-diagram__direction" strokeWidth="7" d={end ? 'M68 54H93' : 'M59 76L70 85L83 79'} />
+                : <circle cx={end ? 80 : 69} cy={end ? 59 : 91} r="12" className="technique-diagram__ball" />}
+            </>}
+          </g>)}
+        </g>
+      </svg>
+      <figcaption>{cue}<span>Offline diagram · lower slowly and stay within a comfortable range.</span></figcaption>
+    </figure>;
+  }
   const drop = variant === 'drop-jump';
   const title = drop ? 'Drop jump: step off, rebound vertically, then land'
     : variant === 'overhead-slam' ? 'Two-hand overhead slam: overhead start to downward floor release'

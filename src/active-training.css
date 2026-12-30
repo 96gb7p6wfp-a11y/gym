@@ -1,0 +1,114 @@
+/* The same set controls, units and touch sizes in either display density. */
+.focused-workout .set-coach { gap:5px; padding:12px 14px 0; margin:6px 0 10px }
+.set-coach .set-coach__dose, .set-coach .set-coach__prior, .set-coach .dose-more {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 8px;
+}
+.set-coach .set-coach__prior { margin:0; padding-top:5px }
+.set-coach .set-coach__prior strong { font-size:.94rem }
+.set-coach .set-coach__dose { color:var(--ink); font-size:.94rem }
+.set-coach .set-coach__target { font-size:clamp(1.35rem,6.6vw,1.8rem); font-variant-numeric:tabular-nums }
+.set-coach .set-coach__bar, .set-coach .set-coach__bar b, .set-coach .set-coach__prior span { font-size:.85rem }
+.dose-more, .focused-workout .dose-more .text-button { font-size:.8rem; color:var(--sub); margin:0; padding:0 }
+.dose-more summary, .row-effort summary, .set-actions summary, .set-actions button {
+  min-height:44px; align-content:center; font-size:.875rem; font-weight:600; color:var(--accent); cursor:pointer;
+}
+.dose-more details[open] { width:100% }
+.dose-more details span { display:block; margin-bottom:6px; font-size:.9rem; color:var(--ink) }
+.focused-workout .dose-more .text-button { color:var(--accent); min-height:44px }
+.focused-workout .focused-working-set .focused-exercise__set-heading[hidden] { display:none }
+.focused-workout .focused-working-set .zero-load { background:transparent; min-height:44px; color:inherit; border:none; font:inherit; font-size:.9rem }
+.focused-workout .focused-working-set .focused-set-reference { max-width:100%; width:100%; display:flex; justify-content:space-between; flex-wrap:wrap; padding:0; gap:0 10px }
+.focused-workout .focused-working-set .focused-set-reference:empty {display:none}
+.focused-workout .focused-working-set .focused-reuse { margin:0; padding:0; min-height:44px }
+.focused-workout .focused-working-set .focused-set-reference .focused-exercise__previous { display:flex; flex-wrap:wrap; gap:4px 12px }
+.focused-workout .focused-working-set .focused-exercise__set-selector { margin:0; padding:0 }
+.focused-workout .focused-working-set .set-coach__effort { gap:0; margin:0 }
+.focused-workout .focused-working-set .set-coach__effort .focused-rir { padding:0; margin:0 }
+.focused-workout .focused-working-set .set-coach__effort .focused-rir button { min-height:44px }
+.focused-workout .focused-working-set .set-coach__effort .focused-rir > div { gap:2px }
+.set-actions { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:2px 6px; margin-block:2px }
+.set-actions button { background:transparent; border:none; font-family:inherit; padding:0 4px }
+.set-actions .ramp-sets[open] { width:100%; padding-bottom:6px }
+.ramp-sets > div, .omitted-sets { padding:10px 12px; border-radius:14px; background:var(--surface-soft); font-size:.9rem; line-height:1.55 }
+.ramp-sets > div > div, .row-effort > div, .row-effort label { display:flex; gap:6px; align-items:center; justify-content:space-between; flex-wrap:wrap }
+.ramp-sets p { margin:2px 0 8px; color:var(--sub) }
+.ramp-sets input { width:26%; min-width:56px; padding:4px 6px }
+.ramp-sets input, .row-effort select { min-height:44px; font-size:1rem; text-align:center; border-radius:12px; color:var(--ink); border:1px solid var(--line); background:var(--surface) }
+.row-effort { grid-column:1 / -1; color:var(--ink); font-size:.85rem }
+.row-effort label { min-height:44px }
+.row-effort input { width:22px; height:22px; accent-color:var(--accent) }
+.quick-set > .quick-set__previous > span, .quick-set > .quick-set__previous time { display:block; width:100%; font-variant-numeric:tabular-nums; line-height:1.4 }
+.quick-set > .quick-set__previous time { font-size:.75rem; padding-top:2px }
+.quick-workout .quick-set .quick-set__adjustments { grid-column:1 / -2; gap:4px }
+.quick-set .quick-set__adjustments > div { grid-template-columns:44px 1fr 44px }
+.quick-set .quick-set__adjustments small { font-size:.7rem }
+.quick-workout .quick-exercise > header { margin-bottom:6px }
+.quick-workout .quick-set, .focused-workout input, .focused-workout button { scroll-margin-block:80px 165px; touch-action:manipulation }
+.mobility-tools .mobility-actions button { min-width:44px; min-height:44px }
+.warmup-flow__actions > small { grid-column:1/-1; text-align:center }
+@media (max-width:767px) {
+  .focused-workout .focused-exercise .focused-working-set.field-surface { padding:8px 14px; margin:0; gap:4px; overflow:visible }
+  .focused-workout .focused-exercise .focused-stage-topline, .focused-workout .focused-exercise .focused-exercise-title { margin:0; padding:0 }
+  .focused-workout .focused-exercise .focused-exercise-title h2 { margin:0; font-size:1.55rem; line-height:1.17 }
+  .focused-workout .focused-exercise .focused-working-set .focused-set-field { padding-block:4px; min-height:54px }
+  .focused-workout .focused-exercise .focused-working-set .focused-complete-set {
+    position:sticky; z-index:4; bottom:calc(84px + env(safe-area-inset-bottom)); width:100%; min-height:52px; margin:0;
+    box-shadow:0 0 0 4px var(--surface);
+  }
+  body:has(.rest-floating, .rest-finished) .focused-workout .focused-exercise .focused-working-set .focused-complete-set {
+    bottom:calc(158px + env(safe-area-inset-bottom));
+  }
+  html[data-keyboard-open=true] .focused-workout .focused-exercise .focused-working-set .focused-complete-set {
+    bottom:calc(var(--app-keyboard-inset, 0px) + 10px);
+  }
+}
+.focused-working-set .load-start { font-size:.875rem; line-height:1.35; margin:4px 0 }
+@media (max-width:767px) {
+  .focused-workout .focused-working-set.field-surface .focused-complete-set { box-shadow:none; }
+  .focused-workout .focused-working-set .focused-complete-set:disabled { background:#29564b; color:#ecfff8; opacity:1 }
+  .focused-workout .focused-working-set .focused-set-controls .focused-number-stepper .set-input { min-height:48px; height:48px }
+  .focused-workout .quick-set .row-effort { margin:0 }
+  .focused-workout .quick-set .quick-set__adjustments { grid-column:1 / -2 }
+  .focused-workout .quick-set .quick-set__adjustments>div { grid-template-columns:44px minmax(0,1fr) 44px }
+}
+@media (max-width:365px) {
+  .focused-workout .quick-set .quick-set__adjustments { grid-template-columns:1fr }
+  .focused-workout .focused-exercise .focused-working-set.field-surface { padding-inline:9px }
+  .focused-workout .focused-exercise .focused-working-set .focused-complete-set { position:static }
+  html[data-keyboard-open=true] .focused-workout .focused-exercise .focused-working-set .focused-complete-set { position:sticky }
+}
+/* Reserve the last column for Done, even when the keyboard expands a row. */
+.quick-workout .quick-set .row-effort { grid-column:1 / -2 }
+.quick-workout .quick-set { overflow-anchor:none }
+.quick-workout .quick-set input { scroll-margin-block:0 }
+@media (max-height:720px) {
+  .onboarding-dialog .onboarding-actions {
+    position:sticky; bottom:0; z-index:2; background:var(--surface);
+    padding-block:6px; flex-shrink:0;
+  }
+  .onboarding-dialog .onboarding-choice { min-height:48px; padding:8px 10px }
+  .onboarding-dialog .onboarding-options { gap:5px }
+}
+body:has(.exercise-guide-sheet) [data-sonner-toaster] { pointer-events:none; visibility:hidden }
+.focused-workout .focused-working-set button.focused-reuse[aria-label^="Copy"] {margin-inline-start:auto}
+.week-strip .day-cell:has(.calendar-kind) { min-height:72px; height:auto; gap:4px; padding-inline:2px }
+.calendar-kind { font-size:.6875rem; font-weight:550; line-height:1.15; letter-spacing:0 }
+.master-day-note p { display:flex; flex-wrap:wrap; gap:4px 10px }
+.focused-exercise .equipment-reference { min-height:44px; margin:0; font-size:.875rem; padding:0; color:var(--sub) }
+.set-form-feedback { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap }
+.focused-workout .focused-working-set button.zero-load { font-size:.875rem; font-weight:600; padding:0 6px }
+.focused-working-set .btn.repeat-last { display:flex; align-items:center; justify-content:center; width:100%; min-height:46px; gap:7px; background:#e1ffae; color:#07392c; margin-top:6px; border-radius:14px; }
+.session-card[hidden],.planned-section[hidden] { display:none !important; }
+.set-actions .skipped-rows { flex:1 0 100%; display:flex; gap:8px; flex-wrap:wrap; border-top:1px solid var(--line); }
+.focused-workout .focused-working-set .btn.focused-complete-set.repeat-status:disabled {
+  background:transparent; color:inherit; border:0; font-weight:500; font-size:.875rem;
+}
+.set-coach .set-coach__prior span, .focused-exercise__previous { overflow-wrap:anywhere; }
+.quick-exercise .quick-exercise__heading h2 { min-width:0; overflow-wrap:anywhere; }
+.quick-exercise .quick-exercise__heading { align-items:center; gap:6px; }
+.quick-exercise .quick-exercise__heading .icon-button { min-width:44px; min-height:44px; }
+
+.quick-set .quick-reserve { display:grid; grid-template-columns:repeat(auto-fit,minmax(44px,1fr)); gap:2px; width:100%; }
+.quick-set .quick-reserve button { min-height:44px; font-size:1rem; border-radius:10px; color:var(--ink); background:var(--surface); }
+.quick-set .quick-reserve button[aria-pressed=true] { color:white; background:#09604a; }
+.equipment-label-form button { overflow-wrap:anywhere; white-space:normal; }

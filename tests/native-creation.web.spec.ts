@@ -263,7 +263,7 @@ test('exercise technique stays optional and Back retains search before direct Ad
   const detail = page.locator('.exercise-library-sheet');
   await expect(detail.getByRole('heading', { name: BENCH, exact: true })).toBeVisible();
   await expect(detail.getByRole('link', { name: 'Search Google', exact: true })).toBeVisible();
-  await expect(detail.getByRole('link', { name: 'YouTube Demonstration', exact: true })).toBeVisible();
+  await expect(detail.getByRole('link', { name: 'Search YouTube · unreviewed', exact: true })).toBeVisible();
   await detail.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(search).toHaveValue(BENCH);
   expect(await raw(page)).toBe(before);

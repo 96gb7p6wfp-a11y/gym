@@ -1,8 +1,12 @@
+import { clearRecoveryPoints, readRecoveryPoint, recoveryPoints, type RecoveryPoint } from './recovery-points';
+import { pilot } from './pilot';
+import { currentFolder, disconnectFolder, enableFolder, folderPicker } from './folder-backup';
 import { readBackupFile } from './backup-size';
 import { useEffect, useRef, useState } from 'react';
 import { Copy, Download, Share2, Upload } from 'lucide-react';
-import { exportBackup, exportRecovery, hasPreviousRestoreCopy, importBackup, previewBackup, previousRestoreCopy, resetLocalData, type BackupPreview } from './storage';
-import { backupReminderDue, clearBackupStatus, confirmExternalBackup, dismissBackupReminder, invalidateBackupConfirmation, readBackupStatus, recordBackupAction, writeBackupStatus, type BackupStatus } from './backup-status';
+import { STORAGE_KEY, backupMatches, exportBackup, exportRecovery, hasPreviousRestoreCopy, importBackup, previewBackup, previousRestoreCopy, resetLocalData, type BackupPreview } from './storage';
+import { workoutBackupDue, backupReminderDue, clearBackupStatus, confirmExternalBackup, dismissBackupReminder, invalidateBackupConfirmation, readBackupStatus, recordBackupAction, writeBackupStatus, type BackupStatus } from './backup-status';
+import { LiftImport, LiftExport, type SaveLiftHistory } from './LiftTransfer';
 import './data-settings.css';
 
 const BACKUP_STATUS_CHANGED = 'setline:backup-status-changed';
@@ -37,13 +41,13 @@ function useBackupStatus() {
 }
 
 /** A low-priority reminder; opening settings or switching modes never changes logs. */
-export function BackupReminder({ onOpen }: { onOpen: () => void }) {
+export function BackupReminder({ onOpen, latest }: { onOpen: () => void; latest?: number }) {
   const status = useBackupStatus();
   const [dismissed, setDismissed] = useState(false);
-  if (dismissed || !backupReminderDue(status.value)) return null;
+  if (dismissed || !(latest ? workoutBackupDue(status.value, latest) : backupReminderDue(status.value))) return null;
   return <aside className="backup-reminder" aria-label="Backup reminder">
     <p>Keep a copy of your progress</p>
-    <p className="small-note">No external backup file has been confirmed here in the last 30 days. Check a saved file before relying on it.</p>
+    <p className="small-note">{latest ? 'Your latest workout has no matching file check here. Save a JSON copy to Files, then select it to verify.' : 'No external backup file has been confirmed here in the last 30 days. Check a saved file before relying on it.'}</p>
     <div className="backup-buttons">
       <button className="text-button" type="button" onClick={onOpen}>Backup & data</button>
       <button className="text-button" type="button" onClick={() => { status.update(current => dismissBackupReminder(current)); setDismissed(true); }}>Remind me in 7 days</button>
@@ -62,17 +66,32 @@ function download(text: string, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-export function DataSettings({ beforeExport, onReplace }: {
+export function DataSettings({ beforeExport, onReplace, onSaveLifts }: {
+  onSaveLifts?: SaveLiftHistory;
   beforeExport?: () => Promise<boolean>;
   onReplace?: (replace: () => void) => Promise<void>;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
+  const verifyInput = useRef<HTMLInputElement>(null);
+  const [verification, setVerification] = useState('');
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const actionInFlight = useRef(false);
   const backupStatus = useBackupStatus();
-  const [pending, setPending] = useState<{ name: string; text: string; preview: BackupPreview } | null>(null);
+  const [pending, setPending] = useState<{ name: string; text: string; preview: BackupPreview; previous: string | null } | null>(null);
+  const [persistent, setPersistent] = useState<boolean | undefined>();
+  const [requested, setRequested] = useState(false);
+  useEffect(() => {
+    void navigator.storage?.persisted?.().then(setPersistent).catch(() => {});
+  }, []);
+  const [points, setPoints] = useState<RecoveryPoint[] | null>([]);
+  useEffect(() => {
+    const load = () => void recoveryPoints().then(setPoints, () => setPoints(null));
+    load();
+    window.addEventListener('setline:recovery', load);
+    return () => window.removeEventListener('setline:recovery', load);
+  }, []);
   const [hasSafetyCopy] = useState(() => {
     try { return hasPreviousRestoreCopy(); } catch { return false; }
   });
@@ -93,28 +112,41 @@ export function DataSettings({ beforeExport, onReplace }: {
     const remembered = backupStatus.update(current => recordBackupAction(current, method));
     setFailed(false); setMessage(successMessage + (remembered ? '' : ' The export action could not be remembered on this browser.'));
   }
-  function replaceBackup(text: string) {
-    importBackup(text);
+  function replaceBackup(text: string, previous: string | null) {
+    importBackup(text, previous);
     // Backup status is advisory: failing to remember it must not undo a valid restore.
     try { invalidateBackupConfirmation(window.localStorage); } catch { /* Main records were safely restored. */ }
   }
+  const [folder, setFolder] = useState(currentFolder);
+  const pickFolder = folderPicker();
   function deleteLocalData() {
+    disconnectFolder();
     resetLocalData();
     try { clearBackupStatus(window.localStorage); } catch { /* This key contains no training records. */ }
   }
   return (
     <section className="data-settings" aria-label="Your local data" aria-busy={busy}>
-      <h3>Your data</h3>
+      <h3>{pilot ? 'Pilot data' : 'Your data'}</h3>
       <p className="small-note">Workouts, your plan, and nutrition stay on this device. Export a backup before clearing browser data or moving to another phone.</p>
+      {pickFolder && <details><summary>Automatic copies after workouts{folder && ' · on'}</summary>
+        <p>Save a full, unencrypted JSON backup now and after each workout finished in this tab. Choose a private synced folder for phone loss protection. Check sync separately. Reloading ends access.</p>
+        {folder ? <button className="btn secondary" type="button" onClick={() => { disconnectFolder(); setFolder(undefined); }}>Stop saving to {folder}</button>
+          : <button className="btn secondary" type="button" disabled={busy} onClick={() => void action(async () => {
+            const handle = await pickFolder();
+            await flush();
+            await enableFolder(handle);
+            setFolder(currentFolder());
+          })}>Choose backup folder</button>}
+      </details>}
       <div className="backup-buttons data-settings__actions">
         <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => void action(async () => {
           await flush();
-          download(exportBackup(), `setline-backup-${new Date().toISOString().slice(0, 10)}.json`);
+          download(exportBackup(), `${pilot ? 'setline-pilot' : 'setline-backup'}-${new Date().toISOString().replaceAll(':','-')}.json`);
           rememberAction('download-requested', 'Backup download requested. Check that the JSON file is saved in Files or Downloads.');
         })}><Download size={16} /> Export backup</button>
         {typeof navigator.share === 'function' && <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => void action(async () => {
           await flush();
-          const file = new File([exportBackup()], `setline-backup-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
+          const file = new File([exportBackup()], `${pilot ? 'setline-pilot' : 'setline-backup'}-${new Date().toISOString().replaceAll(':','-')}.json`, { type: 'application/json' });
           if (!navigator.canShare?.({ files: [file] })) throw new Error('File sharing is unavailable here. Use Export backup instead.');
           try {
             await navigator.share({ files: [file], title: 'Setline backup' });
@@ -127,6 +159,7 @@ export function DataSettings({ beforeExport, onReplace }: {
         })}><Share2 size={16} /> Save to Files / share</button>}
         <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => fileInput.current?.click()}><Upload size={16} /> Import backup</button>
       </div>
+      <p className="small-note">On iPhone, save the unencrypted JSON in a private Files folder. Verify it below and check sync on another device. Safari and the Home Screen app can have separate storage.</p>
       <input ref={fileInput} type="file" accept=".json,application/json" aria-label="Restore Setline backup" hidden disabled={busy} onChange={async (event) => {
         const file = event.target.files?.[0];
         event.target.value = '';
@@ -136,9 +169,50 @@ export function DataSettings({ beforeExport, onReplace }: {
           const text = await readBackupFile(file);
           const preview = previewBackup(text);
           setFailed(false); setMessage('');
-          setPending({ name: file.name, text, preview });
+          await flush();
+          setPending({ name: file.name, text, preview, previous: localStorage.getItem(STORAGE_KEY) });
         });
       }} />
+      <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => verifyInput.current?.click()}>Check a saved JSON against this device</button>
+      <input ref={verifyInput} hidden aria-label="Verify backup without restoring" type="file" accept=".json,application/json" disabled={busy}
+        onChange={event => {
+          const picked = event.target.files?.[0]; event.target.value = '';
+          if (!picked) return;
+          setVerification('');
+          void action(async () => {
+            const text = await readBackupFile(picked);
+            const summary = previewBackup(text);
+            await flush();
+            const match = backupMatches(text, exportBackup());
+            const remembered = match && backupStatus.update(current => ({ ...confirmExternalBackup(current), matchedFileAt: Date.now() }));
+            setFailed(false); setMessage('');
+            setVerification(picked.name + ' · ' + summary.workouts + (summary.workouts === 1 ? ' workout record · ' : ' workout records · ') +
+              (match ? 'All saved data matched this device at ' + new Date().toLocaleTimeString() + '.' + (remembered ? '' : ' Check date could not be saved.')
+                : 'Valid backup, but its contents differ from this device. Export a fresh copy for current records.') + ' Nothing restored.');
+          });
+        }}/>
+      {verification && <p className="small-note data-settings__filename" role="status">{verification}</p>}
+      {backupStatus.value.matchedFileAt && <p className="small-note">Last exact file match · {new Date(backupStatus.value.matchedFileAt).toLocaleString()}</p>}
+      <details className="data-settings__transfer">
+        <summary>On-device recovery points{points ? ' · ' + points.length : ' unavailable'}</summary>
+        <p>After finishing a workout, Setline keeps up to three full copies here, including your plan and nutrition. Clearing site data or losing your phone can erase them all.</p>
+        {!points && <p>Storage unavailable. Save a separate JSON file.</p>}
+        {persistent === true && <p>Persistent storage granted for this site. Keep a separate backup.</p>}
+        {persistent === false && typeof navigator.storage?.persist === 'function' && <>
+          <p role="status">{requested ? 'The browser did not grant persistent storage.' : 'The browser may reclaim local storage when space is low.'}</p>
+          {!requested && <button className="text-button" type="button" onClick={async () => {
+            try { setPersistent(await navigator.storage.persist()); } catch { setPersistent(false); }
+            setRequested(true);
+          }}>Request persistent storage for this site</button>}
+        </>}
+        {points?.map(point => <button key={point.id} className="btn secondary full" type="button" disabled={busy}
+          onClick={() => void action(async () => {
+            const text = await readRecoveryPoint(point.id);
+            await flush();
+            setPending({ name: 'Local copy · ' + new Date(point.time).toLocaleString(), text,
+              preview: previewBackup(text), previous: localStorage.getItem(STORAGE_KEY) });
+          })}>Review {new Date(point.time).toLocaleString()} · {point.count} {point.count === 1 ? 'workout' : 'workouts'}</button>)}
+      </details>
       {pending && <section className="data-settings__preview" aria-label="Backup restore preview">
         <h4>Review backup</h4>
         <p className="small-note data-settings__filename">{pending.name}</p>
@@ -158,11 +232,16 @@ export function DataSettings({ beforeExport, onReplace }: {
           <button className="btn btn-primary" type="button" disabled={busy} onClick={() => void action(async () => {
             await flush();
             if (!window.confirm('Replace current local records with this reviewed backup? A safety copy will be kept on this device.')) return;
-            if (onReplace) await onReplace(() => replaceBackup(pending.text));
-            else { replaceBackup(pending.text); window.location.reload(); }
+            if (onReplace) await onReplace(() => replaceBackup(pending.text, pending.previous));
+            else { replaceBackup(pending.text, pending.previous); window.location.reload(); }
           })}>Restore backup</button>
         </div>
       </section>}
+      {onSaveLifts && <LiftImport onSave={onSaveLifts} disabled={busy || !!pending} />}
+      <LiftExport disabled={busy} onExport={work => void action(async () => {
+        await flush(); work();
+        setFailed(false); setMessage('CSV download requested. Check Files or Downloads. This spreadsheet cannot restore Setline.');
+      })}/>
       {hasSafetyCopy && <div className="data-settings__safety">
         <p className="small-note">A copy of the saved data from before your last restore is available. Export it before another restore or clearing browser data.</p>
         <button className="text-button" type="button" disabled={busy} onClick={() => void action(() => {
@@ -182,7 +261,7 @@ export function DataSettings({ beforeExport, onReplace }: {
         <div><dt>Last known export action</dt><dd>{backupStatus.value.lastExportAction ? `${backupStatus.value.lastExportAction.method === 'download-requested' ? 'Download requested' : 'Sharing completed'} · ${new Date(backupStatus.value.lastExportAction.at).toLocaleString()}` : 'No export action recorded in this browser'}</dd></div>
         <div><dt>External file check</dt><dd>{backupStatus.value.externalCopyConfirmedAt ? `You confirmed a saved file · ${new Date(backupStatus.value.externalCopyConfirmedAt).toLocaleString()}` : 'No saved file confirmed by you'}</dd></div>
       </dl>
-      <p className="small-note">A download or completed share does not prove a file is safely stored. Open the file in Files, Downloads, or your chosen storage before confirming. Setline cannot independently verify it and has no automatic cloud backup.</p>
+      <p className="small-note">Keep a second copy outside this phone. A download or completed share does not prove a file is safely stored. Setline has no automatic cloud backup.</p>
       <button className="text-button data-settings__copy" type="button" disabled={busy} onClick={() => {
         const remembered = backupStatus.update(current => confirmExternalBackup(current));
         setFailed(false); setMessage(remembered ? 'Your file check was recorded. This is your confirmation; Setline cannot verify external storage.' : 'Your file check could not be remembered on this browser. Keep the backup file in a safe place.');
@@ -206,7 +285,12 @@ export function DataSettings({ beforeExport, onReplace }: {
         <p className="small-note">Setline does not copy data between website addresses automatically or clear the original copy. Backup-status dates stay with this browser and are not proof of a file on another device.</p>
       </details>
       <button className="text-button backup-delete" type="button" disabled={busy} onClick={() => void action(async () => {
-        if (!window.confirm('Delete all local workouts, nutrition, custom plans and the pre-restore safety copy? This cannot be undone. Export a backup first.')) return;
+        if (!window.confirm('Delete all local workouts, nutrition, custom plans, recovery points and the pre-restore safety copy? This cannot be undone. Export a backup first.')) return;
+        await flush();
+        try { await clearRecoveryPoints(); }
+        catch {
+          if (!window.confirm('Recovery storage is unavailable. Copies may remain in this browser. Delete only the accessible records for this mode?')) return;
+        }
         if (onReplace) await onReplace(deleteLocalData);
         else { deleteLocalData(); window.location.reload(); }
       })}>Delete all local data</button>

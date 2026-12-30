@@ -15,6 +15,7 @@ export interface TodayProgressMetric {
   date: string;
   positive: boolean;
   comparison?: string;
+  reference?: string;
 }
 export interface TodayProgressInput {
   sessions: readonly ReportSession[];
@@ -49,7 +50,7 @@ export function getTodayProgress({ sessions, nutritionRecords = [], performance,
   const strengthComparable = strength?.previous && strength.effortMatched && !strength.configurationNote;
   if (strength) {
     const change = strengthComparable ? strength.change : null;
-    metrics.push({ id: 'strength', label: 'Strength', name: strength.name,
+    metrics.push({ id: 'strength', label: 'Strength', name: strength.name, reference: strength.reference,
       value: change == null ? number(strength.latest.value) : signed(change), unit: strength.unit,
       detail: change == null ? `${strength.latest.reps} reps recorded${strength.configurationNote ? ' · assistance not recorded' : strength.latest.rir == null ? ' · effort not recorded' : ` · RIR ${strength.latest.rir}`}`
         : strength.unit === 'kg' ? `at the same ${strength.latest.reps} reps · RIR ${strength.latest.rir}` : `at the same ${number(strength.latest.kg)} kg added load · RIR ${strength.latest.rir}`,

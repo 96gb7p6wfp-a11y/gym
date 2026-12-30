@@ -56,3 +56,12 @@
 .coach-enable input { width:20px; height:20px; accent-color:var(--accent); }
 .pre-workout-sheet .coach-readiness button { min-height:44px; padding:8px 10px; font-size:.875rem; font-weight:550; }
 .pre-workout-sheet .coach-readiness button:last-child[aria-pressed=true] { border-color:currentColor; color:var(--danger, #bc4841); }
+
+/* A fixed sheet keeps the two readiness answers under the same fingers when
+   the recommendation and follow-up choices appear below them. */
+.app-dialog.pre-workout-sheet { height:min(860px,calc(100dvh - 32px - var(--app-safe-area-top) - var(--app-safe-area-bottom))); }
+.pre-workout-sheet .dialog-scroll { align-content:start; }
+.pre-workout-sheet .time-budget [role='group'] { grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+.pre-workout-sheet .time-budget button { justify-content:center; min-height:44px; padding:8px 4px; }
+.pre-workout-sheet .pre-workout__adjustment[aria-label='Workout dose'] { display:grid; gap:8px; margin-top:0; }
+.pre-workout-sheet button[aria-pressed=true] { outline:1px solid var(--accent); }

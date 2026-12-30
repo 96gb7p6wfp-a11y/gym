@@ -42,7 +42,7 @@ export function DecimalWeightInput({ value, label, placeholder, onChange, onVali
         aria-invalid={!parsed.valid || undefined}
         aria-describedby={!parsed.valid ? errorId : undefined}
         value={draft}
-        onFocus={() => { focused.current = true; }}
+        onFocus={event => { focused.current = true; event.currentTarget.select(); }}
         onChange={(event) => {
           const raw = event.target.value;
           const next = parseWorkoutWeight(raw);

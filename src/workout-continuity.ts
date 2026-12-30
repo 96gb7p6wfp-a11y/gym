@@ -1,10 +1,11 @@
+import { scoped } from './pilot.ts';
 import { SessionSchema } from './domain.js';
 import { STORAGE_KEY } from './storage.ts';
 import type { SetCompletionTarget } from './set-completion';
 
 /** Optional recovery metadata; never a second workout record or portable backup. */
-export const WORKOUT_CONTINUITY_KEY = 'setline.workout-continuity.v1';
-const OWNER_KEY = 'setline.workout-continuity-owner.v1';
+export const WORKOUT_CONTINUITY_KEY = scoped('setline.workout-continuity.v1');
+const OWNER_KEY = scoped('setline.workout-continuity-owner.v1');
 const MAX_AGE = 24 * 60 * 60 * 1000;
 type StoragePort = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 type ObjectValue = Record<string, unknown>;

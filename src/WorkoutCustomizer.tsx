@@ -1,14 +1,18 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { useEffect, lazy, Suspense, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowRight, ChevronRight, Dumbbell, Ellipsis, Plus, RefreshCw, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './components/ui';
 import { findLibraryExercise, toPlanExercise, type LibraryExercise } from './exercise-library';
 import { addSessionExercise, adjustSessionSets, moveSessionExercise, removeSessionExercise, replaceSessionExercise, type EditableSession } from './workout-customization';
+import { protectedSession, remainingSwapSets } from './exercise-swap';
 import { markSetInput } from './set-autofill';
 import type { ReadinessEntry } from './performance-data';
 import './workout-customizer.css';
 
 interface Props {
+  availableEquipment?: readonly string[];
   session: EditableSession;
+  directSwap?: string | null;
+  onSwapHandled?: (key: null) => void;
   selectedKey: string | null;
   onSelectedKeyChange: (key: string | null) => void;
   onChange: (session: EditableSession) => Promise<void> | void;
@@ -22,8 +26,15 @@ type LibraryAction = { kind: 'add' | 'replace' | 'alternative'; key?: string };
 const ExerciseLibrarySheet = lazy(() => import('./ExerciseLibrarySheet').then(module => ({ default: module.ExerciseLibrarySheet })));
 
 /** Session tools change a snapshot; saving a template is always explicit. */
-export function WorkoutCustomizer({ session, selectedKey, onSelectedKeyChange, onChange, onSaveAs, readiness, onReadiness, disabled = false }: Props) {
+export function WorkoutCustomizer({ directSwap, onSwapHandled, availableEquipment, session, selectedKey, onSelectedKeyChange, onChange, onSaveAs, readiness, onReadiness, disabled = false }: Props) {
   const [library, setLibrary] = useState<LibraryAction | null>(null);
+  useEffect(() => {
+    if (!directSwap || disabled) return;
+    if (session.exercises.some(row => row.key === directSwap)) {
+      setLibrary({ kind: 'replace', key: directSwap });
+    }
+    onSwapHandled?.(null);
+  }, [directSwap, disabled, session.exercises, onSwapHandled]);
   const [view, setView] = useState<'menu' | 'move' | 'effort' | 'remove'>('menu');
   const [sessionOpen, setSessionOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -35,7 +46,9 @@ export function WorkoutCustomizer({ session, selectedKey, onSelectedKeyChange, o
   const locked = busy || disabled;
   const exercise = session.exercises.find(row => row.key === selectedKey);
   const done = exercise?.logs.filter(log => log.done).length ?? 0;
-  const remaining = exercise?.logs.filter(log => !log.done).length ?? 0;
+  const replacement = library?.kind === 'replace' || library?.kind === 'alternative'
+    ? session.exercises.find(row => row.key === library.key) : undefined;
+  const remaining = exercise ? remainingSwapSets(exercise) : 0;
 
   function close() { onSelectedKeyChange(null); setView('menu'); setError(''); }
   async function change(next: EditableSession) {
@@ -93,8 +106,8 @@ export function WorkoutCustomizer({ session, selectedKey, onSelectedKeyChange, o
         <DialogHeader className=""><DialogTitle className="">{view === 'move' ? 'Move exercise' : view === 'effort' ? 'Adjust effort' : view === 'remove' ? 'Remove exercise?' : exercise?.name ?? 'Exercise'}</DialogTitle>
           <DialogDescription className="">{done > 0 ? 'Logged sets stay in your history.' : 'Change this workout. Your weekly plan stays as saved.'}</DialogDescription></DialogHeader>
         {exercise && view === 'menu' && <div className="exercise-action-list">
-          <button type="button" disabled={!remaining || locked} onClick={() => setLibrary({ kind: 'replace', key: exercise.key })}><RefreshCw size={18} /><span>{done ? 'Replace remaining sets' : 'Replace exercise'}</span><ChevronRight size={17} /></button>
-          <button type="button" disabled={locked} onClick={() => setLibrary({ kind: remaining ? 'replace' : 'alternative', key: exercise.key })}><Dumbbell size={18} /><span>View alternatives</span><ChevronRight size={17} /></button>
+          {remaining > 0 && <button type="button" disabled={locked} onClick={() => setLibrary({ kind: 'replace', key: exercise.key })}><RefreshCw size={18} /><span>{done ? 'Replace remaining sets' : 'Replace exercise'}</span><ChevronRight size={17} /></button>}
+          {!remaining && <button type="button" disabled={locked} onClick={() => setLibrary({ kind: 'alternative', key: exercise.key })}><Dumbbell size={18} /><span>Add an alternative</span><ChevronRight size={17} /></button>}
           <button type="button" disabled={locked} onClick={() => setView('move')}><ArrowDown size={18} /><span>Move exercise</span><ChevronRight size={17} /></button>
           <button type="button" disabled={locked || session.exercises.length >= 40} onClick={() => setLibrary({ kind: 'add', key: exercise.key })}><Plus size={18} /><span>Add exercise after</span><ChevronRight size={17} /></button>
           <button type="button" disabled={locked || !remaining} onClick={() => setView('effort')}><SlidersHorizontal size={18} /><span>Adjust effort</span><ChevronRight size={17} /></button>
@@ -113,7 +126,7 @@ export function WorkoutCustomizer({ session, selectedKey, onSelectedKeyChange, o
       </DialogContent>
     </Dialog>
     {library !== null && <Suspense fallback={<p className="small-note" role="status">Loading exercises…</p>}>
-      <ExerciseLibrarySheet open={!!library} onOpenChange={open => {
+      <ExerciseLibrarySheet availableEquipment={availableEquipment} open={!!library} onOpenChange={open => {
         if (!open) {
           setLibrary(null);
           // Selecting auto-closes the library. Keep the original action sheet and
@@ -122,8 +135,9 @@ export function WorkoutCustomizer({ session, selectedKey, onSelectedKeyChange, o
           selecting.current = false;
         }
       }} onSelect={choose} title={library?.kind === 'alternative' ? 'Add an alternative' : undefined}
+        remainingSets={replacement && library?.kind === 'replace' ? remainingSwapSets(replacement) : undefined} protect={protectedSession(session)}
         confirmationLabel={library?.kind === 'alternative' ? 'Add an alternative' : undefined}
-        replacementFor={library?.kind === 'replace' || library?.kind === 'alternative' ? session.exercises.find(row => row.key === library.key) : undefined} />
+        replacementFor={replacement} />
     </Suspense>}
     <Dialog open={sessionOpen} onOpenChange={(open: boolean) => { if (!busy) setSessionOpen(open); }}>
       <DialogContent className="app-dialog workout-options-sheet"><DialogHeader className=""><DialogTitle className="">Your session</DialogTitle><DialogDescription className="">Adjust to how you feel. Consistency beats extra fatigue.</DialogDescription></DialogHeader>

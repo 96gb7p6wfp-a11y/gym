@@ -1,3 +1,5 @@
+import { PreviousPerformanceIndex, type HistoryTarget } from './history-cache.ts';
+import { formatPreviousSet } from './previous-performance.ts';
 import { exercisePerformanceIdentity, normalizeEquipmentLabel } from './exercise-identity.ts';
 import { getJumpSummaries, isOneRepMaxExercise, type JumpSummary } from './performance-insights.ts';
 import type { JumpEntry } from './performance-data.ts';
@@ -16,6 +18,7 @@ const dateValid = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.i
 export interface CoachStrengthPoint { date: string; value: number; kg: number; reps: number; rir: number | null }
 export interface CoachStrengthTrend {
   id: string; name: string; equipmentLabel?: string; unit: 'kg' | 'reps'; points: CoachStrengthPoint[];
+  reference?: string;
   latest: CoachStrengthPoint; previous: CoachStrengthPoint | null; change: number | null;
   effortMatched: boolean; recordedDays: number; improvementAcrossDays: boolean; configurationNote?: string;
 }
@@ -30,13 +33,16 @@ export function getCoachStrengthTrends(sessions: readonly ReportSession[], today
   const start = coachPeriodStart(today, period);
   type Sample = CoachStrengthPoint & { name: string; equipmentLabel?: string; unit: 'kg' | 'reps' };
   const groups = new Map<string, Sample[]>();
+  const targets = new Map<string, HistoryTarget>();
   for (const session of sessions) {
     if (session.status !== 'completed' || session.deletedAt != null || !dateValid(session.date) || session.date > today || session.date < start) continue;
     for (const exercise of session.exercises) {
+      if (exercise.preparationOnly || exercise.stoppedForPain) continue;
       const bodyweight = exercise.mode === 'bodyweight' && !exercise.preparationOnly && !exercise.measurement && !exercise.quantityUnit
         && /pull.?up|chin.?up|push.?up/i.test(exercise.name);
       if (!bodyweight && !isOneRepMaxExercise(exercise)) continue;
       const id = exercisePerformanceIdentity(exercise);
+      targets.set(id, exercise);
       for (const log of exercise.logs) {
         if (!log.done || !finite(log.reps) || log.reps <= 0 || !Number.isInteger(log.reps)) continue;
         if (!bodyweight && (!finite(log.kg) || log.kg <= 0)) continue;
@@ -51,6 +57,9 @@ export function getCoachStrengthTrends(sessions: readonly ReportSession[], today
       }
     }
   }
+  // The trend and the training reference answer different questions.
+  // Never substitute the best set or the chart's matched-rep sample for set 1.
+  const history = new PreviousPerformanceIndex(sessions);
   const trends: CoachStrengthTrend[] = [];
   for (const [id, samples] of groups) {
     const ordered = [...samples].sort((a, b) => a.date.localeCompare(b.date));
@@ -81,7 +90,12 @@ export function getCoachStrengthTrends(sessions: readonly ReportSession[], today
     const improvementAcrossDays = !configurationNote && points.length >= 3 && points.every(point => point.rir !== null && point.rir === last.rir)
       && points.every((point, index) => index === 0 || point.value >= points[index - 1].value)
       && points.at(-1)!.value > points[0].value;
-    trends.push({ id, name: target.name, equipmentLabel: target.equipmentLabel, unit: target.unit, points: configurationNote ? [last] : points, latest: last, previous,
+    const exercise = targets.get(id)!;
+    const match = history.find(exercise, today, '', 0);
+    const value = formatPreviousSet(exercise, match?.log);
+    const reference = value && match ? 'Set 1 · ' + match.session.date + ' · ' + value +
+      (exercise.loadBasis ? ' per hand' : '') + (match.log.rir == null ? '' : ' · RIR ' + match.log.rir) : undefined;
+    trends.push({ id, reference, name: target.name + (exercise.seriesRole ? exercise.seriesRole === 'top' ? ' · Top' : ' · Back-off' : ''), equipmentLabel: target.equipmentLabel, unit: target.unit, points: configurationNote ? [last] : points, latest: last, previous,
       change: previous ? round(last.value - previous.value) : null, effortMatched, recordedDays: points.length, improvementAcrossDays, ...(configurationNote ? { configurationNote } : {}) });
   }
   return trends.sort((a, b) => liftPriority(a.name) - liftPriority(b.name) || b.recordedDays - a.recordedDays || b.latest.date.localeCompare(a.latest.date) || a.name.localeCompare(b.name));

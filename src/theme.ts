@@ -1,8 +1,9 @@
+import { scoped } from './pilot.ts';
 import { useEffect } from 'react';
 
 export type Appearance = 'system' | 'light' | 'dark';
 type ResolvedAppearance = Exclude<Appearance, 'system'>;
-const storageKey = 'setline.gym.v1';
+const storageKey = scoped('setline.gym.v1');
 let currentAppearance: Appearance = 'system';
 
 export function resolveAppearance(appearance: Appearance, systemDark: boolean): ResolvedAppearance {

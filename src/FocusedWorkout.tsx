@@ -1,5 +1,9 @@
+import { recentSetups } from './strength-context';
+import { scoped } from './pilot.ts';
+import { protectWorkoutTaps } from './workout-safety';
+import { SetActions, type SetActionsProps, type RampSet } from './SetActions';
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
-import { Check, ChevronRight, ChevronDown, Focus, ListChecks, Ellipsis, Minus, Plus, RotateCcw } from 'lucide-react';
+import { RefreshCw, Check, ChevronRight, ChevronDown, Focus, ListChecks, Ellipsis, Minus, Plus, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { DecimalWeightInput } from './DecimalWeightInput';
 import { ExerciseGuide } from './ExerciseGuideTrigger';
@@ -8,7 +12,7 @@ import { TimedSetControls } from './TimedSetControls';
 import type { TimedSetAction } from './timed-sets';
 import { findTrainingPair, firstUnfinishedStep, nextStepAfterCompletion, restAfterCompletedSet, type SupersetLink } from './training-flow';
 import './focused-workout.css';
-import { findLibraryExercise } from './exercise-library';
+import { findLibraryExercise, needsMachineLabel } from './exercise-library';
 import type { ProgressionContext } from './performance-insights';
 import { useExerciseProgression } from './useExerciseProgression';
 import { ProgressionCue } from './ProgressionCue';
@@ -29,6 +33,7 @@ import { exerciseLoadIncrement, adjustedWorkoutLoad } from './workout-input-step
 import { LoadStepControl } from './LoadStepControl';
 
 export interface FocusedSetLog {
+  skipped?: boolean;
   coach?: SetTarget;
   formBreak?: boolean;
   originalSetIndex?: number;
@@ -43,6 +48,7 @@ export interface FocusedSetLog {
 }
 
 export interface FocusedExercise {
+  rampSets?: RampSet[];
   stoppedForPain?: boolean;
   painReview?: boolean;
   key: string;
@@ -68,12 +74,16 @@ export interface FocusedExercise {
   benefit?: string;
   superset?: SupersetLink;
   preparationOnly?: boolean;
+  loadBasis?: 'per-hand';
+  seriesRole?: 'top' | 'back-off';
   defaultKg?: number | null;
   equipmentLabel?: string;
   loadIncrementKg?: number;
 }
 
-export interface FocusedWorkoutProps {
+export interface FocusedWorkoutProps extends SetActionsProps {
+  onEndRest?: () => void;
+  onFinish?: () => void;
   onPain?: PainAction;
   sessionId: string;
   editing?: boolean;
@@ -91,6 +101,8 @@ export interface FocusedWorkoutProps {
   sessions?: readonly ReportSession[];
   date?: string;
   context?: ProgressionContext;
+  coaching?: ReportSession['coaching'];
+  onReplace?: (key: string) => void;
   onExerciseAction?: (key: string) => void;
   athleteMode?: boolean;
   onEquipmentChange?: (exerciseKey: string, label: string | undefined) => Promise<boolean | void> | boolean | void;
@@ -102,8 +114,19 @@ const amount = (raw: string, maximum: number) => raw.trim() === ''
 const EMPTY_HISTORY: readonly ReportSession[] = Object.freeze([]);
 
 /** The existing session mutations remain the only source of workout data. */
-export function FocusedWorkout({ onPain, sessionId, editing = false, exercises, now, previous, onSet, onDone, onUndoLast, canUndoLast = false, lastCompletedTarget, resolvedRestOwner, onTimer, renderAllSets, sessions = EMPTY_HISTORY, date = new Date().toISOString().slice(0, 10), context, onExerciseAction, athleteMode = true, onEquipmentChange, onLoadIncrementChange }: FocusedWorkoutProps) {
-  const initialStep = firstUnfinishedStep(exercises);
+export function FocusedWorkout({ onEndRest, onFinish, onRampChange, onAddSet, onPain, sessionId, editing = false, exercises, now, previous, onSet, onDone, onUndoLast, canUndoLast = false, lastCompletedTarget, resolvedRestOwner, onTimer, renderAllSets, sessions = EMPTY_HISTORY, date = new Date().toISOString().slice(0, 10), context, coaching, onReplace, onExerciseAction, athleteMode = true, onEquipmentChange, onLoadIncrementChange }: FocusedWorkoutProps) {
+  useEffect(protectWorkoutTaps, []);
+  const [savedView] = useState(() => {
+    try {
+      const row = JSON.parse(localStorage.getItem(scoped('setline.active-view')) ?? 'null');
+      if (!editing && row?.sessionId === sessionId && exercises.some(item => item.key === row.exerciseKey &&
+          !item.stoppedForPain && item.logs.some(log => log.id === row.setId && !log.skipped && !log.done)))
+        return { exerciseKey: String(row.exerciseKey), setId: String(row.setId), quick: row.layout === 'quick' };
+      if (!editing && row?.sessionId === sessionId && row.layout === 'quick') return { quick: true };
+    } catch { /* Optional display state only. */ }
+    return null;
+  });
+  const initialStep = savedView?.setId ? savedView : firstUnfinishedStep(exercises);
   const initialExercise = exercises.find(exercise => exercise.key === initialStep?.exerciseKey) ?? exercises[0];
   const [exerciseKey, setExerciseKey] = useState(initialExercise?.key);
   const [setId, setSetId] = useState<string | null>(initialStep?.setId ?? null);
@@ -111,7 +134,7 @@ export function FocusedWorkout({ onPain, sessionId, editing = false, exercises, 
   const [movementsOpen, setMovementsOpen] = useState(false);
   const [reuseRevision, setReuseRevision] = useState(0);
   const [undoActivation, setUndoActivation] = useState<{ exerciseKey: string; setId: string; version: number } | null>(null);
-  const [layout, setLayout] = useState<'focus' | 'quick'>('focus');
+  const [layout, setLayout] = useState<'focus' | 'quick'>(savedView?.quick ? 'quick' : 'focus');
   const [equipmentTarget, setEquipmentTarget] = useState<string | null>(null);
   const [bodyweightLoadShown, setBodyweightLoadShown] = useState(() => new Set<string>());
   const [setFeedback, setSetFeedback] = useState<{ id: string; text: string; receipt: string } | null>(null);
@@ -135,11 +158,13 @@ export function FocusedWorkout({ onPain, sessionId, editing = false, exercises, 
   useEffect(() => {
     if (shownExercise.current === exerciseKey) return;
     shownExercise.current = exerciseKey;
+    const top = exerciseCard.current?.getBoundingClientRect().top;
+    if (top != null && top >= 0 && top < innerHeight / 3) return;
     exerciseCard.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
   }, [exerciseKey]);
 
   useEffect(() => {
-    const first = firstUnfinishedStep(exercises);
+    const first = initialStep;
     setExerciseKey(first?.exerciseKey ?? exercises[0]?.key);
     setSetId(first?.setId ?? null);
     setAllSetsOpen(false);
@@ -151,10 +176,10 @@ export function FocusedWorkout({ onPain, sessionId, editing = false, exercises, 
     completionGate.reset(exercise && targetId ? { sessionId, exerciseKey: exercise.key, setId: targetId } : undefined);
     updateCompletionState(value => value + 1);
     invalidWeightInputs.current.clear();
-    setLayout('focus');
+    setLayout(savedView?.quick ? 'quick' : 'focus');
     setEquipmentTarget(null);
     setBodyweightLoadShown(new Set());
-    // A restored or different workout starts at its first unfinished set.
+    // The parent keys this component by session ID.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
@@ -206,12 +231,13 @@ export function FocusedWorkout({ onPain, sessionId, editing = false, exercises, 
       if (document.documentElement.dataset.keyboardOpen === 'true') return;
       const button = exerciseCard.current?.querySelector('.focused-complete-set')?.getBoundingClientRect();
       const dock = document.querySelector('.rest-floating, .rest-finished')?.getBoundingClientRect();
-      if (button && dock && button.top < dock.bottom && button.bottom > dock.top - 8) {
-        window.scrollBy({ top: button.bottom - dock.top + 8, behavior: 'instant' });
+      const above = exerciseCard.current?.querySelector('.focused-complete-set')?.previousElementSibling?.getBoundingClientRect();
+      if (above && button && dock && button.top < dock.bottom && above.bottom > button.top + 1) {
+        window.scrollBy({ top: above.bottom - button.top, behavior: 'instant' });
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [setFeedback?.id, resolvedRestOwner]);
+  }, [setFeedback?.id, resolvedRestOwner, !!onEndRest]);
 
   // Consume the app's rest event once, never an arbitrary rerender or elapsed
   // timeout. Keep the existing intent if the athlete already edited the set.
@@ -226,12 +252,38 @@ export function FocusedWorkout({ onPain, sessionId, editing = false, exercises, 
     if (resolvedRestOwner) releaseNextSet(resolvedRestOwner);
   }, [resolvedRestOwner]);
 
-  const exerciseIndex = exercises.findIndex((exercise) => exercise.key === exerciseKey);
+  const lastIndex = useRef(0);
+  const position = exercises.findIndex(item => item.key === exerciseKey);
+  const exerciseIndex = position < 0 ? Math.max(0, Math.min(lastIndex.current, exercises.length - 1)) : position;
   const exercise = exercises[exerciseIndex] ?? initialExercise;
+  useEffect(() => {
+    if (!exercise) return;
+    lastIndex.current = exerciseIndex;
+    if (position < 0 || setId && !exercise.logs.some(row => row.id === setId)) {
+      selectExercise(exercise);
+      return;
+    }
+    if (!editing) {
+      const selected = exercise.logs.find(row => row.id === setId && !row.done && !row.skipped)
+        ?? exercise.logs.find(row => !row.done && !row.skipped);
+      try {
+        localStorage.setItem(scoped('setline.active-view'), JSON.stringify({ sessionId, layout, exerciseKey, setId: selected?.id }));
+      } catch { /* Display preferences must never block saving. */ }
+    }
+  }, [sessionId, editing, exerciseIndex, exerciseKey, position, setId, exercise, layout]);
+  useEffect(() => {
+    if (!savedView?.quick) return;
+    const selected = workoutPane.current?.querySelector('[data-set-key="' + CSS.escape(initialStep?.setId ?? '') + '"]');
+    const bounds = selected?.getBoundingClientRect();
+    if (bounds && (bounds.top < 80 || bounds.bottom > innerHeight - 130)) {
+      selected?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    }
+  }, [savedView]);
+
   const recommendation = useExerciseProgression(exercise, sessions, date, context);
   if (!exercise || !recommendation) return null;
   const log = exercise.logs.find((entry) => entry.id === setId)
-    ?? exercise.logs.find((entry) => !entry.done) ?? exercise.logs[0];
+    ?? exercise.logs.find((entry) => !entry.done && !entry.skipped) ?? exercise.logs[0];
   if (!log) return null;
   const target = { sessionId, exerciseKey: exercise.key, setId: log.id };
   const completionReady = completionGate.isArmed(target);
@@ -244,6 +296,14 @@ export function FocusedWorkout({ onPain, sessionId, editing = false, exercises, 
   const lastSet = !editing && !log.done ? lastSetSuggestion(exercise, log.id) : null;
   const canCopyLast = lastSet && (lastSet.patch.kg !== log.kg || lastSet.patch.reps !== log.reps);
   const hasLastSetSuggestion = !log.done && Object.values(log.inputSources ?? {}).includes('last-set');
+  // Explicitly accepting the displayed pair is an intent for this row only.
+  // Never transfer a generic Complete click or keyboard repeat to another set.
+  const acceptTarget = !!(log.coach && !exercise.painReview && !exercise.stoppedForPain &&
+    log.coach.kg === log.kg && log.coach.reps === log.reps && lastSet?.patch.kg && log.kg && log.kg <= lastSet.patch.kg &&
+    !exercise.superset && !exercise.preparationOnly && !['quality','baseline'].includes(log.coach.reason));
+  const acceptRepeat = !completionReady && !editing && !log.done && !log.skipped && (acceptTarget ||
+    (!log.coach && hasLastSetSuggestion && !canCopyLast)) && exercise.mode === 'weight' && !exercise.measurement && !exercise.quantityUnit &&
+    log.kg != null && log.kg > 0 && !!log.reps && lastSet;
   const libraryExercise = findLibraryExercise(exercise);
   const qualityCue = setQualityCue({ ...exercise, category: libraryExercise?.category },
     exercise.preparationOnly || recommendation.kind === 'reduce' || context?.lowFatigueSession
@@ -277,9 +337,22 @@ export function FocusedWorkout({ onPain, sessionId, editing = false, exercises, 
     setAllSetsOpen(false);
     setMovementsOpen(false);
     setSetFeedback(null);
-    const selected = entry.logs.find(set => !set.done) ?? entry.logs[0];
+    const selected = entry.logs.find(set => !set.done && !set.skipped) ?? entry.logs[0];
     if (selected) armSet(entry.key, selected.id);
   }
+
+  function skipSet(entry: FocusedExercise, row: FocusedSetLog) {
+    if (row.done) return;
+    pauseMovementTimer();
+    pendingCompletion.current = null;
+    setSetFeedback(null);
+    const next = !row.skipped && nextStepAfterCompletion(exercises.map(item => item !== entry ? item :
+      { ...item, logs: item.logs.map(set => set !== row ? set : { ...set, done: true }) }), entry.key, row.id);
+    onSet(entry.key, row.id, { skipped: !row.skipped });
+    const selection = next || { exerciseKey: entry.key, setId: row.id };
+    setExerciseKey(selection.exerciseKey); setSetId(selection.setId); armSet(selection.exerciseKey, selection.setId);
+  }
+  const actions = { onAddSet, onRampChange, onSkipSet: editing ? undefined : skipSet };
 
   function selectWorkspaceExercise(entry: FocusedExercise) {
     // The compact Focus input owns its unfinished decimal draft. Keep it mounted
@@ -388,9 +461,10 @@ export function FocusedWorkout({ onPain, sessionId, editing = false, exercises, 
     armSet(key, id);
   }
 
+  const noAddedLoad = showWeight && log.kg == null && <button type="button" className="zero-load" onClick={() => { invalidWeightInputs.current.delete(log.id); setReuseRevision(value => value + 1); editSet({ kg: 0 }); }}>Use 0 kg</button>;
   const weightField = showWeight && <div className="focused-set-field">
-    <span>{optionalLoad ? 'Added weight' : 'Weight'} <small>kg</small></span>
-    <div className="focused-number-stepper"><DecimalWeightInput key={reuseRevision} value={log.kg} placeholder={inputKind === 'bodyweight' ? 'BW' : '0'}
+    <span>{optionalLoad ? 'Added weight' : 'Weight'} <small>{exercise.loadBasis === 'per-hand' ? 'kg / hand' : /dumbbell/i.test(exercise.name) ? 'kg · basis unknown' : 'kg'}</small></span>
+    <div className="focused-number-stepper"><DecimalWeightInput key={log.id + reuseRevision} value={log.kg} placeholder={inputKind === 'bodyweight' ? 'BW' : '—'}
       label={`${exercise.name} set ${setIndex + 1} weight in kilograms`}
       onValidityChange={valid => valid ? invalidWeightInputs.current.delete(log.id) : invalidWeightInputs.current.add(log.id)}
       onChange={(kg, valid) => editSet({ kg, ...(!valid ? { done: false } : {}) })} />
@@ -405,7 +479,7 @@ export function FocusedWorkout({ onPain, sessionId, editing = false, exercises, 
     <div className="focused-workout" data-session-id={sessionId}>
       <div className="focused-workout__workspace">
       <nav className="focused-workout__navigator" aria-label="Workout exercises">
-        <header><h2>This workout</h2><p>{exercises.length} exercises · {exercises.reduce((sum, entry) => sum + entry.logs.filter(log => log.done).length, 0)} / {exercises.reduce((sum, entry) => sum + entry.logs.length, 0)} sets recorded</p></header>
+        <header><h2>This workout</h2><p>{exercises.length} {exercises.length === 1 ? 'exercise' : 'exercises'} · {exercises.reduce((sum, entry) => sum + entry.logs.filter(log => log.done).length, 0)} / {exercises.reduce((sum, entry) => sum + entry.logs.length, 0)} sets recorded</p></header>
         <ol>{exercises.map((entry, index) => {
           const completed = entry.logs.filter(log => log.done).length;
           return <li key={entry.key}>
@@ -424,12 +498,12 @@ export function FocusedWorkout({ onPain, sessionId, editing = false, exercises, 
         <button type="button" aria-pressed={layout === 'focus'} onClick={() => changeLayout('focus')}><Focus size={17} aria-hidden="true" />Focus</button>
         <button type="button" aria-pressed={layout === 'quick'} onClick={() => changeLayout('quick')}><ListChecks size={18} aria-hidden="true" />Quick Log</button>
       </div>
-      {layout === 'quick' ? <QuickWorkoutLog onPain={onPain} sessionId={sessionId} exercises={exercises} previous={previous} onSet={onSet} onDone={onDone}
+      {layout === 'quick' ? <QuickWorkoutLog onReplace={onReplace} coaching={coaching} {...actions} onPain={onPain} sessionId={sessionId} exercises={exercises} previous={previous} onSet={onSet} onDone={onDone}
         onTimer={onTimer} onSelect={selectQuickSet} onInvalidChange={(id, invalid) => { if (invalid) invalidWeightInputs.current.add(id); else invalidWeightInputs.current.delete(id); }}
         onEquipment={onEquipmentChange ? key => setEquipmentTarget(key) : undefined} onUndoLast={onUndoLast ? undoLastSet : undefined}
         canUndoLast={canUndoLast} undoActivation={undoActivation} athleteMode={athleteMode} now={now} editing={editing}
         onLoadIncrementChange={onLoadIncrementChange} sessions={sessions} date={date} context={context} /> : <>
-      <section className="focused-exercise" aria-label="Current exercise" ref={exerciseCard}>
+      <section data-set-key={log.id} className="focused-exercise" aria-label="Current exercise" ref={exerciseCard}>
         <div className="focused-stage-topline">
           {allDone ? <span className="focused-finished" role="status" aria-label="All sets complete"><Check size={16} aria-hidden="true" />All sets complete</span> :
           <button type="button" className="focused-jump" aria-label={'Choose exercise, ' + (exerciseIndex + 1) + ' of ' + exercises.length}
@@ -446,21 +520,24 @@ export function FocusedWorkout({ onPain, sessionId, editing = false, exercises, 
           </button>}
           <div className="focused-stage-tools">
             {!completionReady && !log.done && <button type="button" className="focused-exercise__text-action"
-              onClick={() => armSet(exercise.key, log.id)}
-              title="Review the selected set, then tap Ready to log it"
-              aria-label={`Ready for ${exercise.name} set ${setIndex + 1}`}>Ready</button>}
+              onClick={() => { onEndRest?.(); armSet(exercise.key, log.id); }}
+              title={onEndRest ? 'End rest early' : 'Review your next set'}
+              aria-label={`Ready for ${exercise.name} set ${setIndex + 1}`}>{onEndRest ? 'End rest' : 'Ready'}</button>}
             {!editing && onUndoLast && <button type="button" className="icon-button" aria-label="Undo last set"
               disabled={!canUndoLast} onClick={undoLastSet}><RotateCcw size={18} aria-hidden="true" /></button>}
             <button type="button" className="focused-exercise__text-action" aria-expanded={allSetsOpen}
               onClick={() => { pendingCompletion.current = null; setAllSetsOpen(!allSetsOpen); }}>
               {allSetsOpen ? 'Current set' : 'All sets'}
             </button>
+            {onReplace && !editing && exercise.logs.some(item => !item.done && !item.skipped) &&
+              <button type="button" className="icon-button" aria-label={`Replace ${exercise.name}`} title="Replace exercise" onClick={() => onReplace(exercise.key)}><RefreshCw size={18} aria-hidden="true" /></button>}
             {onExerciseAction && <button type="button" className="icon-button" aria-label={`Options for ${exercise.name}`} onClick={() => onExerciseAction(exercise.key)}><Ellipsis size={22} aria-hidden="true" /></button>}
           </div>
         </div>
         <div className="focused-exercise-title"><h2 className="focused-exercise__name">{exercise.name}</h2></div>
         {!coached && exercise.key.startsWith('master-v10-') && exercise.cue && ['Speed', 'Power', 'Technique', 'Jump'].includes(exercise.group) &&
           <p className="small-note">{exercise.cue}</p>}
+        {exercise.seriesRole && <p className="small-note">{exercise.seriesRole === 'top' ? 'Top set' : 'Back-off · use a lighter load'}</p>}
         {exercise.section && <p className="small-note" aria-label="Workout section">{exercise.section}</p>}
         {athleteMode && pair && pairedSet && <div className="focused-pair" role="group" aria-label={`${pair.kind === 'superset' ? 'Superset' : 'Complex pair'} ${pair.label}`}>
           <div className="focused-pair__heading">
@@ -479,36 +556,21 @@ export function FocusedWorkout({ onPain, sessionId, editing = false, exercises, 
           <p>{pair.kind === 'superset' ? `Move to the partner, then rest ${pair.restAfterRound} sec after the pair. Rest longer if needed.` : exercise.restRange ? `${exercise.restRange} rest before ${exercise.key === pair.first.key ? pair.second.name : setIndex + 1 < rounds ? 'the next round' : 'the next movement'}` : exercise.rest > 0 ? `${exercise.rest % 60 === 0 ? `${exercise.rest / 60} min` : `${exercise.rest} sec`} rest between steps` : 'Follow your planned rest'}</p>
         </div>}
         {athleteMode && pair?.kind === 'superset' && !pairedSet && <p className="small-note">Extra standalone set · keep your normal rest.</p>}
-        {coached && <SetCoach exercise={exercise} index={setIndex} prior={prior} onPain={onPain} />}
+        {coached && <SetCoach trend={recommendation.trend} coaching={coaching} exercise={exercise} index={setIndex} prior={prior} onPain={onPain} />}
         {coached && (exercise.painReview || exercise.stoppedForPain) ? null : allSetsOpen ? (
           <div className="focused-workout__all-sets">{renderAllSets(exercise, Math.max(0, exerciseIndex))}</div>
         ) : (
           <>
             <div className="focused-working-set field-surface">
-              <div className="focused-exercise__set-heading">
+              <div className="focused-exercise__set-heading" hidden={coached}>
                 {!coached && <div className="focused-exercise__set-position"><strong>Set {setIndex + 1} <span>of {exercise.logs.length}</span></strong>
                   <span className="focused-exercise__target">{exercise.target}{exercise.perSide ? ' / side' : ''}{athleteMode && exercise.targetRir != null ? ` · RIR ${exercise.targetRir}` : athleteMode && exercise.targetRpe ? ` · RPE ${exercise.targetRpe}` : ''}</span>
                   {!log.done && log.inputSources?.kg === 'default' && log.kg === exercise.defaultKg && <small>Planned load</small>}
                 </div>}
-                {(previousMetric || reuse || canCopyLast) && <div className="focused-set-reference">
-                  {previousMetric && <span className="focused-exercise__previous">Previous · {prior?.session.date}<b>{previousMetric}</b></span>}
-                  {reuse && <button type="button" className="focused-reuse" aria-label={`Reuse previous ${exercise.name} set ${setIndex + 1} ${inputKind === 'distance' ? 'distance' : 'weights and reps'}`}
-                    title={`Previous workout · ${reuse.date}`}
-                    onClick={() => {
-                      invalidWeightInputs.current.delete(log.id);
-                      setReuseRevision(value => value + 1);
-                      editSet(reuse.patch);
-                    }}><RotateCcw size={15} aria-hidden="true" /><span>{!('kg' in reuse.patch) ? 'Use previous reps' : reuse.patch.reps == null ? 'Use previous weight' : 'Use previous'}</span></button>}
-                  {canCopyLast && lastSet && <button type="button" className="focused-reuse"
-                    aria-label={`Copy last completed ${exercise.name} set ${lastSet.sourceSetNumber} to set ${setIndex + 1}`}
-                    title={`Current workout · ${lastSet.patch.kg == null ? 'Bodyweight' : `${lastSet.patch.kg} kg`} × ${lastSet.patch.reps}`}
-                    onClick={() => {
-                      invalidWeightInputs.current.delete(log.id);
-                      setReuseRevision(value => value + 1);
-                      editSet(lastSet.patch);
-                    }}><RotateCcw size={15} aria-hidden="true" /><span>Use last set</span></button>}
-                </div>}
+
               </div>
+              {!coached && !log.done && exercise.mode === 'weight' && log.kg == null && !previousMetric &&
+                <p className="load-start">Start light. Aim for {exercise.target} with {exercise.targetRir ?? 2} good reps left. Adjust one small step at a time.</p>}
               {exercise.mode === 'timed' ? <><TimedSetControls key={`${exercise.key}-${log.id}`} setId={log.id}
                 seconds={log.seconds} target={exercise.target} exerciseKey={exercise.key} exerciseName={exercise.name}
                 elapsedMs={exercise.elapsedMs} runningSince={exercise.runningSince} timerSetId={exercise.timerSetId ?? null}
@@ -521,7 +583,7 @@ export function FocusedWorkout({ onPain, sessionId, editing = false, exercises, 
                 <div className="focused-set-field">
                   <span>{exercise.quantityUnit === 'm' ? `Distance · m${exercise.perSide ? ' / side' : ''}` : 'Reps'}</span>
                   <div className="focused-number-stepper"><input className="set-input" type="number" min="0"
-                    max={1000} step="1" inputMode="numeric"
+                    max={1000} step="1" inputMode="numeric" onFocus={event => event.currentTarget.select()}
                     placeholder={exercise.target.match(/\d+/)?.[0] ?? '0'}
                     aria-label={`${exercise.name} set ${setIndex + 1} ${exercise.quantityUnit === 'm' ? 'distance in metres' : 'reps'}`}
                     value={log.reps ?? ''}
@@ -545,18 +607,44 @@ export function FocusedWorkout({ onPain, sessionId, editing = false, exercises, 
                   </div>
                 )}
               </div>}
-              {coached && !log.done && exercise.mode !== 'timed' && !exercise.measurement && !exercise.quantityUnit &&
+              {coached && exercise.mode !== 'timed' && !exercise.measurement && !exercise.quantityUnit &&
                 (exercise.targetRir != null || exercise.mode === 'weight') && <div className="set-coach__effort">
                   {rirButtons}
-                  <label><input type="checkbox" checked={!!log.formBreak} onChange={event => editSet({ formBreak: event.target.checked })} />Form broke down</label>
+                  <div className="set-form-feedback"><label><input type="checkbox" checked={!!log.formBreak} onChange={event => editSet({ formBreak: event.target.checked })} />Form broke down</label>{noAddedLoad}</div>
                 </div>}
-              <button type="button" className={`btn focused-complete-set${log.done ? ' secondary' : ''}`}
-                disabled={!completionReady}
+
+              {!coached && noAddedLoad}
+              <button type="button" className={`btn focused-complete-set${acceptRepeat ? ' repeat-status' : ''}${log.done ? ' secondary' : ''}`}
+                disabled={!completionReady || !!log.skipped}
                 aria-label={`${log.done ? 'Undo' : 'Complete'} ${exercise.name} set ${setIndex + 1}`} onClick={completeSet}>
-                {log.done ? <RotateCcw size={19} aria-hidden="true" /> : <Check size={20} aria-hidden="true" />}
-                {log.done ? 'Undo set' : 'Complete set'}
+                {log.done ? <RotateCcw size={19} aria-hidden="true" /> : !acceptRepeat && <Check size={20} aria-hidden="true" />}
+                {log.skipped ? 'Set skipped' : log.done ? 'Undo set' : acceptRepeat ? acceptTarget ? 'Edit or log target below' : (onEndRest ? 'Resting · edit or repeat below' : 'Edit or repeat below') : !completionReady && onEndRest ? 'Resting · end rest to log' : 'Complete set'}
               </button>
-              {hasLastSetSuggestion && <p className="focused-draft-suggestion" aria-label="Current set suggestion">{completionReady ? 'Last-set suggestion · editable' : 'Last-set suggestion · review, then tap Ready'}</p>}
+                {((!coached && previousMetric) || reuse || canCopyLast) && <div className="focused-set-reference">
+                  {!coached && previousMetric && <span className="focused-exercise__previous">Previous · {prior?.session.date}{needsMachineLabel(exercise) ? ' · verify setup' : exercise.equipmentLabel && ' · ' + exercise.equipmentLabel}<b>{previousMetric}</b></span>}
+                  {reuse && <button type="button" className="focused-reuse" aria-label={`Reuse previous ${exercise.name} set ${setIndex + 1} ${inputKind === 'distance' ? 'distance' : 'weights and reps'}`}
+                    title={`Previous workout · ${reuse.date}`}
+                    onClick={() => {
+                      invalidWeightInputs.current.delete(log.id);
+                      setReuseRevision(value => value + 1);
+                      editSet(reuse.patch);
+                    }}><RotateCcw size={15} aria-hidden="true" /><span>{!('kg' in reuse.patch) ? 'Use previous reps' : reuse.patch.reps == null ? 'Use previous weight' : 'Use previous'}</span></button>}
+                  {canCopyLast && lastSet && <button type="button" className="focused-reuse"
+                    aria-label={`Copy last completed ${exercise.name} set ${lastSet.sourceSetNumber} to set ${setIndex + 1}`}
+                    title={`Current workout · ${lastSet.patch.kg == null ? 'Bodyweight' : `${lastSet.patch.kg} kg`} × ${lastSet.patch.reps}`}
+                    onClick={() => {
+                      invalidWeightInputs.current.delete(log.id);
+                      setReuseRevision(value => value + 1);
+                      editSet(lastSet.patch);
+                    }}><RotateCcw size={15} aria-hidden="true" /><span>Use last set</span></button>}
+                </div>}
+              {acceptRepeat && <button type="button" className="btn repeat-last" key={log.id}
+                aria-label={`${acceptTarget ? 'Log target' : 'Repeat'} ${exercise.name} set ${setIndex + 1} at ${log.kg} kg${exercise.loadBasis ? ' per hand' : ''} for ${log.reps} reps`}
+                onKeyDown={event => { if (event.repeat) event.preventDefault(); }}
+                onClick={() => { armSet(exercise.key, log.id); completeSet(); }}>
+                <Check size={20} aria-hidden="true" />{acceptTarget ? 'Log' : 'Repeat'} {log.kg} kg{exercise.loadBasis ? '/hand' : ''} × {log.reps}{onEndRest ? ' now' : ''}
+              </button>}
+              {!acceptRepeat && hasLastSetSuggestion && <p className="focused-draft-suggestion" aria-label="Current set suggestion">{completionReady ? 'Last-set suggestion · editable' : onEndRest ? 'Last-set suggestion · finish or skip rest to log' : 'Last-set suggestion · review, then tap Ready'}</p>}
               {!editing && setFeedback && <p className="focused-completion-receipt" role="status" aria-label="Set completion" aria-atomic="true">
                 <Check size={16} aria-hidden="true" /><span>{setFeedback.receipt}</span>
               </p>}
@@ -567,11 +655,15 @@ export function FocusedWorkout({ onPain, sessionId, editing = false, exercises, 
                   <button type="button" key={entry.id} className={`${entry.id === log.id ? ' is-current' : ''}${entry.done ? ' is-done' : ''}`}
                     aria-label={`View ${exercise.name} set ${index + 1}${entry.done ? ', complete' : ''}`}
                     aria-pressed={entry.id === log.id} onClick={() => { pauseMovementTimer(); pendingCompletion.current = null; setSetFeedback(null); setSetId(entry.id); armSet(exercise.key, entry.id); }}>
-                    {entry.done ? <Check size={15} aria-hidden="true" /> : index + 1}
+                    {entry.done ? <Check size={15} aria-hidden="true" /> : entry.skipped ? '–' : index + 1}
                   </button>
                 ))}
               </div>
             </div>
+            <SetActions {...actions} key={'actions-' + exercise.key} exercise={exercise} log={log} />
+            {showWeight && onEquipmentChange && <button type="button" className="text-button equipment-reference"
+              onClick={() => setEquipmentTarget(exercise.key)}>{exercise.equipmentLabel ? 'Setup · ' + exercise.equipmentLabel : 'Label your setup for future comparisons'}</button>}
+            {!editing && onFinish && !firstUnfinishedStep(exercises) && <button className="btn full" type="button" onClick={onFinish}>Review &amp; finish</button>}
             <ExerciseGuide exercise={exercise} key={exercise.key} />
             <details className="focused-training-notes">
               <summary><span>Training notes</span><small>{exercise.equipmentLabel ?? 'Equipment & guidance'}</small><ChevronRight size={16} aria-hidden="true" /></summary>
@@ -594,13 +686,12 @@ export function FocusedWorkout({ onPain, sessionId, editing = false, exercises, 
               </p>}
               {reuse && <p className="small-note">Previous workout · {reuse.date}. Only compatible values are copied. Complete this set when done.</p>}
             </details>
-            {inputKind !== 'distance' && (!log.done || !athleteMode) && <details className="focused-effort"><summary>{athleteMode ? 'Effort' : 'Effort & advanced'} <span>{log.rir == null ? 'Optional' : `${log.rir} reps in reserve`}</span></summary>
-              {!coached && athleteMode && !log.done && exercise.mode !== 'timed' && rirButtons}
-              {!log.done && <label className="field-label">Reps in reserve<input type="number" min="0" max="10" step="1" inputMode="numeric" aria-label={`${exercise.name} set ${setIndex + 1} reps in reserve`} value={log.rir ?? ''} onChange={event => editSet({ rir: event.target.value === '' ? null : Math.min(10, Math.max(0, Number(event.target.value))) })} /></label>}
+            {inputKind !== 'distance' && (!coached || !athleteMode) && <details className="focused-effort"><summary>{athleteMode ? 'Effort' : 'Effort & advanced'} <span>{log.rir == null ? 'Optional' : `${log.rir} reps in reserve`}</span></summary>
+              {!coached && athleteMode && exercise.mode !== 'timed' && rirButtons}
+              {!coached && <label className="field-label">Reps in reserve<input type="number" min="0" max="10" step="1" inputMode="numeric" aria-label={`${exercise.name} set ${setIndex + 1} reps in reserve`} value={log.rir ?? ''} onChange={event => editSet({ rir: event.target.value === '' ? null : Math.min(10, Math.max(0, Number(event.target.value))) })} /></label>}
               <p className="small-note">RIR: How many more reps you could complete.</p>
               {!athleteMode && <><p className="small-note">RPE: How hard the effort felt.{exercise.targetRpe ? ` Planned effort: ${exercise.targetRpe}.` : ''}</p>
-                <p className="small-note">Primer: A short preparation session before a demanding activity.</p>
-                <p className="small-note">Complex Pair: Two linked exercises performed in a prescribed sequence.{pair ? ` Your ${pair.first.name} and ${pair.second.name} follow this sequence.` : ''}</p>
+                {pair && <p className="small-note">Complex Pair: Two linked exercises performed in a prescribed sequence.{pair ? ` Your ${pair.first.name} and ${pair.second.name} follow this sequence.` : ''}</p>}
                 {!coached && !editing && ['load', 'reps', 'hold', 'reduce'].includes(recommendation.kind) && <ProgressionCue recommendation={recommendation} onApply={log.done ? undefined : applyRecommendation} />}
               </>}
             </details>}
@@ -635,7 +726,7 @@ export function FocusedWorkout({ onPain, sessionId, editing = false, exercises, 
       </div>
       </div>
       {equipmentExercise && onEquipmentChange && <EquipmentLabelEditor open onOpenChange={open => { if (!open) setEquipmentTarget(null); }}
-        exerciseName={equipmentExercise.name} label={equipmentExercise.equipmentLabel}
+        recent={recentSetups(equipmentExercise,sessions,date)} completed={equipmentExercise.logs.some(log=>log.done)} exerciseName={equipmentExercise.name} label={equipmentExercise.equipmentLabel}
         onSave={label => onEquipmentChange(equipmentExercise.key, label)} />}
     </div>
   );

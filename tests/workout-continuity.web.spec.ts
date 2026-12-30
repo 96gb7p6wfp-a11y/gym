@@ -15,7 +15,7 @@ async function train(page: Page) {
   await settleWithFrozenClock(page, () => expect(page.getByRole('region', { name: 'Current exercise', exact: true })).toBeVisible());
 }
 
-async function seed(page: Page, appearance: 'light' | 'dark' = 'light') {
+async function seed(page: Page, appearance: 'light' | 'dark' = 'light', sound = true) {
   await page.clock.install({ time: NOW });
   await page.clock.pauseAt(new Date(NOW.getTime() + 1000));
   await page.goto('/');
@@ -24,7 +24,7 @@ async function seed(page: Page, appearance: 'light' | 'dark' = 'light') {
     equipmentLabel: 'QA machine', defaultKg: 60 });
   const plan = { ...DEFAULT_PROFILE.plan[0], name: 'Continuity QA workout', exercises: [movement], warmup: [], cooldown: [] };
   const profile = ProfileSchema.parse({ ...structuredClone(DEFAULT_PROFILE), restSeconds: 120,
-    appearance, presentationMode: 'athlete', timerSoundEnabled: true,
+    appearance, presentationMode: 'athlete', timerSoundEnabled: sound,
     plan: DEFAULT_PROFILE.plan.map((day, i) => i === 0 ? plan : day) });
   const session = SessionSchema.parse(createSession(plan, 0, '2026-11-16', profile, []));
   session.startedAt = NOW.getTime();
@@ -278,3 +278,24 @@ for (const change of ['completed', 'undone', 'removed'] as const) {
     await other.close();
   });
 }
+
+test('Today offers a live countdown and a single explicit takeover, then hides a normal rest receipt', async ({page,context})=>{
+  await seed(page,'light',false);
+  const resumed=await freshPage(context,30000);
+  await resumed.getByRole('tab',{name:'Today',exact:true}).tap();
+  const resume=resumed.getByRole('button',{name:/Resume rest · .*01:[23]\d/});
+  await expect(resume).toBeVisible();
+  const prior=await resume.textContent();
+  await resumed.clock.fastForward(1000);
+  await expect(resume).not.toHaveText(prior!);
+  await resume.tap();
+  await expect(resumed.locator('.rest-floating')).toBeVisible();
+  const remaining=(await record(resumed)).deadline - await resumed.evaluate(()=>Date.now());
+  await resumed.clock.fastForward(remaining);
+  const receipt=resumed.getByRole('status',{name:'Rest complete'});
+  await expect(receipt).toBeVisible();
+  await resumed.clock.fastForward(8000);
+  await expect(receipt).toBeHidden();
+  await expect(complete(resumed,2)).toBeEnabled();
+  expect((await state(resumed)).sessions[0].session.exercises[0].logs[1].done).toBe(false);
+});

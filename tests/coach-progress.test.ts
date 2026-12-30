@@ -162,3 +162,63 @@ test('mixed pull-up and assisted names retain the latest record without inventin
   assert.equal(trend.improvementAcrossDays, false);
   assert.match(trend.configurationNote!, /Assistance is not recorded/);
 });
+
+test('the first working set stays distinct from the matched-rep trend, with no warm-up leakage', () => {
+  const prior = lift('2026-10-28',{kg:65,reps:8});
+  const latest = lift('2026-11-02',{logs:[{kg:80,reps:5,rir:2},{kg:70,reps:8,rir:2},{kg:70,reps:8,rir:2}]});
+  const prep = lift('2026-11-03',{kg:30});
+  prep.exercises[0].preparationOnly = true;
+  const [trend] = getCoachStrengthTrends([prior,prep,latest],TODAY,'4w');
+  assert.equal(trend.latest.kg,70);
+  assert.equal(trend.change,5);
+  assert.equal(trend.reference,'Set 1 · 2026-11-02 · 80 kg × 5 · RIR 2');
+});
+
+import { recentSetups } from '../src/strength-context.ts';
+import { getProgressionRecommendation } from '../src/performance-insights.ts';
+import { effortRecap } from '../src/training-recap.ts';
+
+test('same machine, effort and first-set ordinal support recent and longer trends without mixing machines',()=>{
+  const rows=['2026-09-11','2026-10-16','2026-10-23','2026-10-30'].map((day,i)=>
+    lift(day,{kg:i?70:65,equipment:'School'}));
+  const other=lift('2026-11-02',{kg:140,equipment:'Club'});
+  const target=rows[3].exercises[0];
+  const trend=()=>getProgressionRecommendation(target,[...rows,other],TODAY).trend;
+  assert.match(trend()!,/unchanged vs 2026-10-23/);
+  assert.match(trend()!,/\+5 kg vs 2026-09-11/);
+  assert.match(trend()!,/Possible plateau/);
+  assert.deepEqual(recentSetups(target,[...rows,other],TODAY),['Club','School']);
+  rows[2].coaching={dose:'lighter'};
+  assert.doesNotMatch(trend()!,/plateau/);
+  rows[3].exercises[0].logs[0].rir=null;
+  assert.equal(trend(),undefined);
+  rows[3].exercises[0].logs[0].rir=2;
+  rows[3].exercises[0].logs[0].originalSetIndex=1;
+  assert.equal(trend(),undefined);
+});
+
+test('a later set improvement rules out a plateau even with flat first sets',()=>{
+  const rows=['2026-10-16','2026-10-23','2026-10-30'].map((day,i)=>
+    lift(day,{equipment:'School',logs:[{kg:70,reps:6,rir:2},{kg:70,reps:i===2?6:5,rir:2}]}));
+  assert.doesNotMatch(getProgressionRecommendation(rows[2].exercises[0],rows,TODAY).trend!,/plateau/);
+});
+
+test('one day twice or a reduced day cannot earn a load jump. Hard effort gives a conditional lower reference',()=>{
+  const a=lift('2026-10-23',{equipment:'School',rir:3});
+  const b=lift('2026-10-30',{equipment:'School',rir:3});
+  const target=b.exercises[0];
+  for(const s of [a,b]) Object.assign(s.exercises[0],{target:'4–6 reps',targetRir:2});
+  const kind=()=>getProgressionRecommendation(target,[a,b],TODAY).kind;
+  assert.equal(kind(),'load');
+  b.date=a.date;
+  assert.notEqual(kind(),'load');
+  b.date='2026-10-30';
+  b.coaching={dose:'lighter'};
+  assert.notEqual(kind(),'load');
+  b.coaching={dose:'build',eliteWeek:3};
+  assert.match(effortRecap(b,[a,b])!.next,/72.5 kg × 4/);
+  b.coaching.matchSoon=true;
+  assert.doesNotMatch(effortRecap(b,[a,b])!.next,/72.5/);
+  target.logs[0].rir=0;
+  assert.match(effortRecap(b,[a,b])!.next,/67.5 kg × 4/);
+});

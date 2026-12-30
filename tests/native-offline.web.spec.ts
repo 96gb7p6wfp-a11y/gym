@@ -96,7 +96,7 @@ test('offline cold launch supports all tabs, logging, Undo, refresh, finish and 
     await expect(guide.locator('.exercise-guide__technique')).toContainText('rack safeties');
     await expect(guide.locator('.exercise-guide__technique')).toContainText('wrists over forearms');
     await expect(guide.getByRole('link', { name: 'Search Google', exact: true })).toHaveAttribute('href', /google\.com\/search/);
-    await expect(guide.getByRole('link', { name: 'YouTube Demonstration', exact: true })).toHaveAttribute('href', /youtube\.com\/(?:results|watch)/);
+    await expect(guide.getByRole('link', { name: 'Search YouTube · unreviewed', exact: true })).toHaveAttribute('href', /youtube\.com\/(?:results|watch)/);
     await guide.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(guide).toHaveCount(0);
     await expect(guideTrigger).toBeFocused();

@@ -19,6 +19,7 @@ import { findComplexPair } from './training-flow';
 import './workout-plan-preview.css';
 
 export interface WorkoutPlanPreviewProps {
+  availableEquipment?: readonly string[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   plan: PlanDay;
@@ -38,7 +39,7 @@ export interface WorkoutPlanPreviewProps {
 }
 
 /** This editor only changes the selected day's plan. It never creates a session. */
-export function WorkoutPlanPreview({ open, onOpenChange, plan, dayLabel, warmup, disabled = false, onChange, onStart, previous, prescription: suppliedPrescription, onReviewProgram, onReviewGuidance, onReviewReset, basePlan, sourceInfo, onReviewV9Draft }: WorkoutPlanPreviewProps) {
+export function WorkoutPlanPreview({ availableEquipment, open, onOpenChange, plan, dayLabel, warmup, disabled = false, onChange, onStart, previous, prescription: suppliedPrescription, onReviewProgram, onReviewGuidance, onReviewReset, basePlan, sourceInfo, onReviewV9Draft }: WorkoutPlanPreviewProps) {
   const [menuKey, setMenuKey] = useState<string | null>(null);
   const [guide, setGuide] = useState<PlanExercise | null>(null);
   const [editor, setEditor] = useState<PlanExercise | null>(null);
@@ -69,6 +70,7 @@ export function WorkoutPlanPreview({ open, onOpenChange, plan, dayLabel, warmup,
   const workingExercises = displayPlan.exercises.filter(exercise => exercise.optionalWork !== true);
   const optionalExercises = displayPlan.exercises.filter(exercise => exercise.optionalWork === true);
   const workingSets = workingExercises.reduce((count, exercise) => count + exercise.sets, 0);
+  const restDay = displayPlan.kind === 'recovery' && !workingSets;
   const contacts = masterJumpContacts(displayPlan);
   const supersets = [...new Set(workingExercises.flatMap(exercise => exercise.superset ? [exercise.superset.id] : []))]
     .map(id => workingExercises.filter(exercise => exercise.superset?.id === id).sort((a, b) => a.superset!.order - b.superset!.order))
@@ -146,7 +148,7 @@ export function WorkoutPlanPreview({ open, onOpenChange, plan, dayLabel, warmup,
           <DialogTitle className="">{workoutTitle(displayPlan)}</DialogTitle>
           <DialogDescription className="">{prescription.label === 'Preparation' ? prescription.objective : purpose.subtitle}</DialogDescription>
         </DialogHeader>
-        <div className="plan-preview__metadata"><div className="plan-preview__summary"><span><Clock3 size={15} aria-hidden="true" />{prescription.duration}</span><span>{workingExercises.length} exercises · {workingSets} sets</span></div>
+        <div className="plan-preview__metadata"><div className="plan-preview__summary"><span><Clock3 size={15} aria-hidden="true" />{prescription.duration}</span>{!restDay && <span>{workingExercises.length} {workingExercises.length === 1 ? 'exercise' : 'exercises'} · {workingSets} {workingSets === 1 ? 'set' : 'sets'}</span>}</div>
         <p className="plan-preview__scope">{viewingBase ? `Full V${plan.programRevision} base · read-only reference. Starting uses the recommendation below.` : `For ${dayLabel} only. Weekly plan unchanged.`}</p></div>
         {hasBaseDifference && viewingBase && <section className="plan-preview__recommendation" aria-label="Executable recommendation">
           <div><span>Recommended for {dayLabel}</span><strong>{plan.name}</strong><p>{recommendation.mandatoryExercises} exercises · {recommendation.workingSets} sets · {recommendation.duration}</p></div>
@@ -157,19 +159,19 @@ export function WorkoutPlanPreview({ open, onOpenChange, plan, dayLabel, warmup,
         {hasBaseDifference && !viewingBase && basePlan && <button type="button" className="plan-preview__baseline-link" onClick={() => setShowBase(true)}>
           <span>Full baseline</span><strong>{basePlan.name}</strong><small>{basePlan.exercises.filter(exercise => !exercise.optionalWork).length} exercises · {basePlan.exercises.filter(exercise => !exercise.optionalWork).reduce((sum, exercise) => sum + exercise.sets, 0)} sets · {getWorkoutPrescription({ plan: basePlan }).duration}</small><ChevronRight size={18} aria-hidden="true" />
         </button>}
-        {basePlan && <div className="plan-preview__variant" role="group" aria-label={`V${plan.programRevision} prescription view`}>{([[`Full V${plan.programRevision} base`, true], ['Recommended today', false]] as const).map(([label, value]) => <button type="button" key={label} disabled={busy} aria-pressed={showBase === value} onClick={() => { setShowBase(value); setMenuKey(null); setEditor(null); setGuide(null); setLibraryOpen(false); setReplaceKey(null); }}>{label}</button>)}</div>}
+        {basePlan && (!restDay || hasBaseDifference || viewingBase) && <div className="plan-preview__variant" role="group" aria-label={`V${plan.programRevision} prescription view`}>{([[`Full V${plan.programRevision} base`, true], ['Recommended today', false]] as const).map(([label, value]) => <button type="button" key={label} disabled={busy} aria-pressed={showBase === value} onClick={() => { setShowBase(value); setMenuKey(null); setEditor(null); setGuide(null); setLibraryOpen(false); setReplaceKey(null); }}>{label}</button>)}</div>}
         {onReviewV9Draft && <button type="button" className="text-button" disabled={locked} onClick={() => { onOpenChange(false); onReviewV9Draft(); }}>Review saved date edit</button>}
         {!viewingBase && onReviewReset && <button type="button" className="text-button" onClick={onReviewReset}>Review date-only reset</button>}
         {!viewingBase && <WorkoutPrescriptionSummary prescription={prescription} onReviewGuidance={reviewGuidance ? () => { onOpenChange(false); reviewGuidance(); } : undefined} compact={Boolean(basePlan)} />}
         {viewingBase && <p className="plan-preview__reference-note">Planning reference only. Your recorded guidance and today’s readiness govern what starts; this view cannot authorize restricted heavy or high-impact work.</p>}
         {sourceInfo && <details className="plan-preview__source"><summary>Plan source</summary><p>{sourceInfo}</p></details>}
-        {displayPlan.programSessionId === 'v9-match-primer' ? <p className="small-note">The primer is the short preparation session. No additional long warm-up checklist is required.</p> : <details className="plan-preview__warmup">
-          <summary><span><strong>Warm-up</strong><span>{preparation.duration} · {displayWarmup.length} movements</span></span><ChevronRight size={19} aria-hidden="true" /></summary>
+        {displayPlan.programSessionId === 'v9-match-primer' ? <p className="small-note">The primer is the short preparation session. No additional long warm-up checklist is required.</p> : displayWarmup.length > 0 && <details className="plan-preview__warmup">
+          <summary><span><strong>Warm-up</strong><span>{preparation.duration} · {displayWarmup.length} {displayWarmup.length === 1 ? 'movement' : 'movements'}</span></span><ChevronRight size={19} aria-hidden="true" /></summary>
           <ol aria-label="Preview warm-up exercises">{displayWarmup.map(step => <li key={step.key}><strong>{step.name}</strong><span>{step.target}</span><p>{step.cue}</p></li>)}</ol>
           <p className="plan-preview__ramp">{preparation.rampUp}</p>
         </details>}
         <section className="plan-preview__main" aria-label="Main workout">
-          <h3>Main workout</h3>
+          <h3>{restDay ? 'Optional recovery' : 'Main workout'}</h3>
           {displayPlan.programRevision === '10' && <p className="small-note">{displayPlan.note}</p>}
           {workingExercises.length > 0 ? <ol className="plan-preview__list" aria-label="Scheduled exercises">
             {workingExercises.map((exercise, index) => {
@@ -178,7 +180,7 @@ export function WorkoutPlanPreview({ open, onOpenChange, plan, dayLabel, warmup,
               return <li key={exercise.key} className={`plan-preview__exercise${complex?.first.key === exercise.key ? ' plan-preview__exercise--complex' : ''}`}>
               <button type="button" className="plan-preview__exercise-main" aria-label={`Exercise details for ${exercise.name}`} aria-haspopup="dialog" onClick={event => { rowTrigger.current = event.currentTarget; setGuide(exercise); }}>
                 <span className="plan-preview__number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
-                <span className="plan-preview__exercise-copy">{exercise.section && exercise.section !== workingExercises[index - 1]?.section && <span className="plan-preview__section">{exercise.section}</span>}<strong>{exercise.name}</strong><span className="plan-preview__dose">{exercise.sets} × {exercise.target}{exercise.perSide ? ' / side' : ''}{exercise.defaultKg != null ? ` · ${exercise.defaultKg} kg` : ''} · {restLabel(exercise)}{exercise.targetRir != null ? ` · RIR ${exercise.targetRir}` : ''}</span>
+                <span className="plan-preview__exercise-copy">{exercise.section && exercise.section !== workingExercises[index - 1]?.section && <span className="plan-preview__section">{exercise.section}</span>}<strong>{exercise.name}</strong><span className="plan-preview__dose">{exercise.sets} × {exercise.target}{exercise.perSide ? ' / side' : ''}{exercise.defaultKg != null ? ` · ${exercise.defaultKg} kg${exercise.loadBasis === 'per-hand' ? ' per hand' : ''}` : ''} · {restLabel(exercise)}{exercise.targetRir != null ? ` · RIR ${exercise.targetRir}` : ''}</span>
                   {exercise.superset ? <span className="plan-preview__pair">Superset {exercise.superset.label}</span>
                     : /complex pair/i.test(exercise.group) && <span className="plan-preview__pair">{exercise.group}</span>}
                   {exercise.equipmentLabel && <span className="plan-preview__equipment">{exercise.equipmentLabel}</span>}
@@ -189,7 +191,7 @@ export function WorkoutPlanPreview({ open, onOpenChange, plan, dayLabel, warmup,
               {complex?.first.key === exercise.key && <p className="plan-preview__complex" aria-label="Strength–power sequence">{Math.min(complex.first.sets, complex.second.sets)} rounds: {complex.first.name} → {complex.first.restRange ?? `${complex.first.rest} sec`} rest → {complex.second.name} → {complex.second.restRange ?? `${complex.second.rest} sec`} rest → repeat. These are the prescribed working sets, not an additional block.</p>}
             </li>;
             })}
-          </ol> : <p className="plan-preview__empty">{displayPlan.kind === 'recovery' ? 'An easy day. View your preparation above, then start your mobility routine.' : 'Add a movement to prepare your session.'}</p>}
+          </ol> : <p className="plan-preview__empty">{displayPlan.kind === 'recovery' ? 'Rest if tired or sore. Otherwise, try easy mobility and stop before fatigue.' : 'Add a movement to prepare your session.'}</p>}
           {displayPlan.programRevision === '8.1' && contacts.planned > 0 && <p className="plan-preview__contacts">{contacts.planned} planned main jump contacts. A ceiling, not a target; stop sooner if quality drops.</p>}
           {displayPlan.programSessionId !== 'v10-approach-technique' && (displayPlan.programRevision === '13.1' || displayPlan.programRevision === '9' || displayPlan.programRevision === '10') && contacts.planned > 0 && <p className="plan-preview__contacts">{contacts.planned} planned gym jump contacts. A starting recommendation, not a quota. Excludes preparation, volleyball and PE; stop sooner if quality drops.</p>}
           {supersets.length > 0 && <details className="plan-preview__optional plan-preview__supersets"><summary>Superset order<ChevronRight size={17} aria-hidden="true" /></summary><ul aria-label="Prescribed supersets">{supersets.map(pair => {
@@ -203,8 +205,8 @@ export function WorkoutPlanPreview({ open, onOpenChange, plan, dayLabel, warmup,
         </section>
         <div className="plan-preview__start">
           {error && <p className="plan-preview__error" role="alert">{error}</p>}
-          <button type="button" className="btn full" disabled={locked || (!plan.exercises.some(exercise => !exercise.optionalWork) && plan.kind !== 'recovery')} onClick={() => { onOpenChange(false); onStart(); }}>{viewingBase || hasBaseDifference ? 'Start recommended workout' : 'Start workout'}</button>
-          <span>{viewingBase || hasBaseDifference ? `Starts ${plan.name} · ${recommendation.mandatoryExercises} exercises · ${recommendation.workingSets} sets.` : isGentleV9MatchPrimer(plan) ? 'The primer is your preparation. Record only what you perform.' : 'Warm up first. Your workout starts when you’re ready.'}</span>
+          <button type="button" className="btn full" disabled={locked || (!plan.exercises.some(exercise => !exercise.optionalWork) && plan.kind !== 'recovery')} onClick={() => { onOpenChange(false); onStart(); }}>{plan.kind === 'recovery' && !recommendation.workingSets ? 'Start recovery' : viewingBase || hasBaseDifference ? 'Start recommended workout' : 'Start workout'}</button>
+          <span>{plan.kind === 'recovery' && !recommendation.workingSets ? recommendation.duration : viewingBase || hasBaseDifference ? `Starts ${plan.name} · ${recommendation.mandatoryExercises} exercises · ${recommendation.workingSets} sets.` : isGentleV9MatchPrimer(plan) ? 'The primer is your preparation. Record only what you perform.' : 'Warm up first. Your workout starts when you’re ready.'}</span>
         </div>
       </DialogContent>
     </Dialog>
@@ -219,7 +221,7 @@ export function WorkoutPlanPreview({ open, onOpenChange, plan, dayLabel, warmup,
                 const value = event.target.value === '' ? Number.NaN : Number(event.target.value);
                 setEditor({ ...editor, prescribedDistanceM: value, target: event.target.value === '' ? '' : `${event.target.value} m` });
               }} /></label> : <label className="field-label">{editor.quantityUnit === 'm' ? 'Distance target · metres' : editor.mode === 'timed' ? 'Time target' : 'Reps / time'}<input maxLength={60} value={editor.target} autoComplete="off" onChange={event => setEditor({ ...editor, target: event.target.value })} /></label>}
-              {editor.mode !== 'timed' && !editor.measurement && editor.quantityUnit !== 'm' && <label className="field-label">Planned weight · kg<DecimalWeightInput value={editor.defaultKg ?? null} label={`${editor.name} planned weight in kilograms`} placeholder={editor.mode === 'bodyweight' ? 'BW' : 'Optional'} onValidityChange={setWeightValid} onChange={(value, valid) => { setEditor({ ...editor, defaultKg: value }); setWeightValid(valid); }} /></label>}
+              {editor.mode !== 'timed' && !editor.measurement && editor.quantityUnit !== 'm' && <label className="field-label">Planned weight · kg{editor.loadBasis === 'per-hand' && ' per hand'}<DecimalWeightInput value={editor.defaultKg ?? null} label={`${editor.name} planned weight in kilograms`} placeholder={editor.mode === 'bodyweight' ? 'BW' : 'Optional'} onValidityChange={setWeightValid} onChange={(value, valid) => { setEditor({ ...editor, defaultKg: value }); setWeightValid(valid); }} /></label>}
               <label className="field-label">{editor.superset ? 'Rest after pair · seconds' : 'Rest · seconds'}<input type="number" inputMode="numeric" min={0} max={600} step={15} value={Number.isFinite(editor.superset?.restAfterRound ?? editor.rest) ? editor.superset?.restAfterRound ?? editor.rest : ''} onChange={event => {
                 const rest = event.target.value === '' ? Number.NaN : Number(event.target.value);
                 setEditor(editor.superset ? { ...editor, restRange: undefined, superset: { ...editor.superset, restAfterRound: rest } } : { ...editor, rest, restRange: undefined });
@@ -240,7 +242,7 @@ export function WorkoutPlanPreview({ open, onOpenChange, plan, dayLabel, warmup,
         </div>)}
       </DialogContent>
     </Dialog>
-    <ExerciseLibrarySheet open={open && libraryOpen} onOpenChange={setLibraryOpen} onSelect={item => void chooseExercise(item)} replacementFor={replacement} title={replaceKey ? 'Replace exercise' : 'Add exercise'} />
+    <ExerciseLibrarySheet availableEquipment={availableEquipment} open={open && libraryOpen} onOpenChange={setLibraryOpen} onSelect={item => void chooseExercise(item)} replacementFor={replacement} title={replaceKey ? 'Replace exercise' : 'Add exercise'} />
     {guide && <ExerciseGuideSheet exercise={guide} open={open && Boolean(guide)} onOpenChange={next => { if (!next) setGuide(null); }} onCloseAutoFocus={event => { event.preventDefault(); rowTrigger.current?.focus({ preventScroll: true }); }}><PreviewSessionDetails exercise={guide} /></ExerciseGuideSheet>}
   </>;
 }

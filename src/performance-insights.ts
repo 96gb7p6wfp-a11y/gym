@@ -1,3 +1,4 @@
+import { firstSetTrend } from './strength-context.ts';
 import { areComparableExercises, exercisePerformanceIdentity, normalizeEquipmentLabel, type PerformanceExerciseReference } from './exercise-identity.ts';
 export { areComparableExercises, exercisePerformanceIdentity, normalizeEquipmentLabel, type PerformanceExerciseReference } from './exercise-identity.ts';
 import { NutritionPayloadSchema } from './domain.js';
@@ -10,9 +11,10 @@ import { reportWeekStart, shiftReportDate, type ReportNutritionRecord, type Repo
 
 type LoggedExercise = ReportSession['exercises'][number];
 type LoggedSet = LoggedExercise['logs'][number];
-export type ProgressionExercise = Pick<LoggedExercise, 'key' | 'name' | 'group' | 'target' | 'mode'> & Partial<Pick<LoggedExercise, 'measurement' | 'quantityUnit' | 'targetRpe' | 'perSide'>> & { exerciseId?: string; equipmentLabel?: string; preparationOnly?: boolean; sets?: number; targetRir?: number; prescribedDistanceM?: number; loadIncrementKg?: number };
+export type ProgressionExercise = Pick<LoggedExercise, 'key' | 'name' | 'group' | 'target' | 'mode'> & Partial<Pick<LoggedExercise, 'loadBasis' | 'seriesRole' | 'measurement' | 'quantityUnit' | 'targetRpe' | 'perSide'>> & { exerciseId?: string; equipmentLabel?: string; preparationOnly?: boolean; sets?: number; targetRir?: number; prescribedDistanceM?: number; loadIncrementKg?: number };
 export interface ProgressionRecommendation {
   kind: 'load' | 'reps' | 'hold' | 'reduce' | 'quality' | 'baseline';
+  trend?: string;
   stepTooLarge?: boolean;
   sportHold?: boolean;
   title: string;
@@ -117,7 +119,7 @@ function previousPerformance(exercise: ProgressionExercise, sessions: readonly R
     const exact = candidates.filter(item => item.key === exercise.key);
     const matching = exact.length === 1 ? exact[0] : candidates.length === 1 ? candidates[0] : undefined;
     // Two matching entries in one workout are not two comparable sessions.
-    return matching ? [{ exercise: matching, date: session.date, sessionId: session.id }] : [];
+    return matching ? [{ exercise: matching, date: session.date, sessionId: session.id, reduced: session.coaching?.dose === 'lighter' }] : [];
   });
 }
 
@@ -135,7 +137,8 @@ export function getProgressionRecommendation(exercise: ProgressionExercise, sess
     date: history.at(-1)!.date, kg: historyLoad ?? null, reps: recorded.map(log => log.reps!),
     rir: recorded.every(log => validRir(log.rir)) ? recorded.map(log => log.rir!) : null,
   } : undefined;
-  const base = { intent, ...(historySummary ? { history: historySummary } : {}) };
+  const trend = firstSetTrend(history,date);
+  const base = { intent, ...(trend ? {trend} : {}), ...(historySummary ? { history: historySummary } : {}) };
   if (exercise.prescribedDistanceM != null) return { ...base, kind: 'quality', title: 'Acceleration quality',
     cue: 'Use a clear lane with deceleration space. Reset fully, keep short efforts fast and stop if control or speed deteriorates.',
     reason: 'Planned distance is not a measured sprint result. Record a time only when actually measured; compare the same distance, timing method and protocol.' };
@@ -186,7 +189,8 @@ export function getProgressionRecommendation(exercise: ProgressionExercise, sess
   // Honor an explicitly prescribed fractional reserve. An RPE prescription
   // supplies an equivalent target only; it never invents the athlete's effort.
   const requiredRir = Math.max(1, exercise.targetRir ?? (exercise.targetRpe != null ? 10 - exercise.targetRpe : 2));
-  const fullUpperRange = recent.length === 2 && recent[0].sessionId !== recent[1].sessionId && recent.every(({ exercise: prior }) => {
+  const fullUpperRange = recent.length === 2 && recent[0].sessionId !== recent[1].sessionId && recent[0].date !== recent[1].date && recent.every(({ exercise: prior, reduced }) => {
+    if (reduced) return false;
     const oldRange = repRange(prior.target);
     const reserve = Math.max(requiredRir, prior.targetRir ?? (prior.targetRpe != null ? 10 - prior.targetRpe : 0));
     return oldRange && !prior.stoppedForPain && prior.logs.length >= Math.max(exercise.sets ?? 1, prior.sets ?? 1)

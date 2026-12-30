@@ -18,7 +18,7 @@ export function previewRestLabel(exercise: PlanExercise): string {
 export function PreviewSessionDetails({ exercise }: { exercise: PlanExercise }) {
   return <section className="preview-session-details" aria-label="Saved session details">
     <h3>Your session</h3>
-    <p>{exercise.sets} × {exercise.target}{exercise.perSide ? ' / side' : ''}{exercise.defaultKg != null ? ` · ${exercise.defaultKg} kg` : ''} · {previewRestLabel(exercise)}</p>
+    <p>{exercise.sets} × {exercise.target}{exercise.perSide ? ' / side' : ''}{exercise.defaultKg != null ? ` · ${exercise.defaultKg} kg${exercise.loadBasis ? ' per hand' : ''}` : ''} · {previewRestLabel(exercise)}</p>
     {exercise.equipmentLabel && <p>Equipment · {exercise.equipmentLabel}</p>}
     {exercise.superset ? <p>Superset {exercise.superset.label} · follow the prescribed sequence.</p>
       : /complex pair/i.test(exercise.group) && <p>{exercise.group} · follow the prescribed sequence.</p>}
@@ -76,7 +76,7 @@ export function WorkoutPreview({ exercises, previous, adaptive = false }: {
           onClick={event => { trigger.current = event.currentTarget; setSelected(exercise); setOpen(!split); }}>
           <span className="workout-preview__index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
           <span className="workout-preview__copy">
-            <strong>{exercise.name}</strong>
+            <strong>{exercise.name}{exercise.seriesRole && (exercise.seriesRole === 'top' ? ' · Top set' : ' · Back-off')}</strong>
             <span className="workout-preview__dose" id={`${id}-${index}-dose`}>{exercise.sets} × {exercise.target}{exercise.perSide ? ' / side' : ''} · {previewRestLabel(exercise)}</span>
             {exercise.equipmentLabel && <span className="workout-preview__equipment">{exercise.equipmentLabel}</span>}
             {exercise.superset ? <span className="workout-preview__pair">Superset {exercise.superset.label}</span>

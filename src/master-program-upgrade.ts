@@ -1,3 +1,4 @@
+import { arrangeAthleteWeek, type CalendarSetup } from './athlete-calendar.ts';
 import type { z } from 'zod';
 import { ProfileSchema } from './domain.js';
 import { createV11VolleyballMasterPlan, createV12VolleyballMasterPlan } from './volleyball-v10-plan.ts';
@@ -6,7 +7,7 @@ import { effectiveTrainingGuidance } from './training-guidance.ts';
 import type { PlanDay, PlanExercise } from './workout-customization';
 import { findLibraryExercise } from './exercise-library.ts';
 import { createV9VolleyballMasterPlan } from './volleyball-v9-plan.ts';
-import { getCoachRecords, migrateLegacyMatchSchedule } from './coach-schedule.ts';
+import { getCoachRecords, migrateLegacyMatchSchedule, saveCalendarMatch } from './coach-schedule.ts';
 import {
   applyV9UpcomingDraftDecisions, assertV9Date, reviewV9UpcomingWorkouts, v9SettingsForProfile,
   type V9DraftReviewOptions, type V9UpcomingWorkoutReview,
@@ -337,8 +338,15 @@ function carryEquipment(profile: Profile, plan: PlanDay[]) {
 export function upgradeToV10(profile: Profile, today: string, now = Date.now(), adaptiveV11 = false): Profile {
   return changeEdition(profile, today, now, adaptiveV11 ? 11 : 10);
 }
-export function upgradeToV12(profile: Profile, today: string, now = Date.now()): Profile {
-  return changeEdition(profile, today, now, 12);
+export function upgradeToV12(profile: Profile, today: string, now = Date.now(), setup?: CalendarSetup): Profile {
+  const next = changeEdition(profile, today, now, 12);
+  if (!setup || !next.masterProgram || profile.masterProgram?.eliteV12) return next;
+  const settings = setup.match ? saveCalendarMatch(next.masterProgram, setup.match) : next.masterProgram;
+  return ProfileSchema.parse({ ...next, plan: arrangeAthleteWeek(next.plan, setup.calendar),
+    masterProgram: { ...settings, athleteCalendar: setup.calendar, startDate: setup.startDate,
+      v10EffectiveDate: setup.startDate > today ? setup.startDate : today },
+    sessionDrafts: profile.sessionDrafts?.filter(draft => draft.date < (setup.startDate > today ? setup.startDate : today)),
+  });
 }
 function changeEdition(profile: Profile, today: string, now: number, edition: 10 | 11 | 12): Profile {
   assertV9Date(today);

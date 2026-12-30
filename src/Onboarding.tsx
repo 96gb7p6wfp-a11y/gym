@@ -1,8 +1,9 @@
+import { DayPicker } from './AthleteSchedule';
 import { StepTrack } from './components/design';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './components/ui';
-import { DEFAULT_TRAINING_PREFERENCES, TrainingPreferencesSchema, type TrainingPreferences } from './onboarding';
+import { DEFAULT_TRAINING_PREFERENCES, trainingDays, TrainingPreferencesSchema, type TrainingPreferences } from './onboarding';
 import './onboarding.css';
 
 type Props = {
@@ -10,7 +11,7 @@ type Props = {
   initialPreferences?: TrainingPreferences;
   editing?: boolean;
   disabled?: boolean;
-  onComplete: (preferences: TrainingPreferences, options: { applyPlan: boolean }) => Promise<boolean>;
+  onComplete: (preferences: TrainingPreferences, options: { applyPlan: boolean; reviewVolleyball?: boolean }) => Promise<boolean>;
   onSkip?: () => Promise<boolean>;
   onRestoreBackup?: () => void;
   onOpenChange?: (open: boolean) => void;
@@ -45,13 +46,17 @@ export function Onboarding({ open, initialPreferences, editing = false, disabled
   }, [open]);
   const locked = disabled || busy;
   function update(patch: Partial<TrainingPreferences>) { setDraft(current => ({ ...current, ...patch })); setError(''); }
-  async function finish(skip = false) {
+  async function finish(skip = false, reviewVolleyball = false) {
+    if (!skip && draft.goal !== 'own' && draft.availableDays && draft.availableDays.length !== draft.daysPerWeek) {
+      setError('Select ' + draft.daysPerWeek + ' available days for the starter plan.');
+      return;
+    }
     if (locked) return;
     const parsed = TrainingPreferencesSchema.safeParse({ ...draft, ...(sport.trim() ? { sport: sport.trim() } : { sport: undefined }) });
     if (!skip && !parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Check your preferences.'); return; }
     setBusy(true); setError('');
     try {
-      const saved = skip ? await onSkip?.() : await onComplete(parsed.success ? parsed.data : draft, { applyPlan });
+      const saved = skip ? await onSkip?.() : await onComplete(parsed.success ? parsed.data : draft, { applyPlan, reviewVolleyball });
       if (saved) onOpenChange?.(false);
       else setError('Your preferences could not save. Try again.');
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Your preferences could not save. Try again.'); }
@@ -73,12 +78,17 @@ export function Onboarding({ open, initialPreferences, editing = false, disabled
           <span><strong>{item.label}</strong><small>{item.detail}</small></span><Check size={18} aria-hidden="true" />
         </label>)}</fieldset>}
         {step === 2 && <div className="onboarding-setup">
-          <label className="field-label">Training days per week<select value={draft.daysPerWeek} onChange={event => update({ daysPerWeek: Number(event.target.value) })} disabled={locked}>{[1, 2, 3, 4, 5, 6].map(days => <option key={days} value={days}>{days} {days === 1 ? 'day' : 'days'}</option>)}</select></label>
+          <label className="field-label">Training days per week<select value={draft.daysPerWeek} onChange={event => update({ daysPerWeek: Number(event.target.value), availableDays: undefined })} disabled={locked}>{[1, 2, 3, 4, 5, 6].map(days => <option key={days} value={days}>{days} {days === 1 ? 'day' : 'days'}</option>)}</select></label>
+          {draft.goal !== 'own' && <DayPicker label="Starter plan · choose available days" selected={draft.availableDays ?? trainingDays[draft.daysPerWeek]}
+            disabled={locked} onChange={availableDays => update({ availableDays })} />}
           <fieldset className="onboarding-location"><legend>Where will you train?</legend>{(['gym', 'home'] as const).map(value => <label key={value}><input type="radio" name="onboarding-location" checked={draft.location === value} onChange={() => update({ location: value })} disabled={locked} />{value === 'gym' ? 'Gym' : 'Home'}</label>)}</fieldset>
           <fieldset className="onboarding-equipment"><legend>Available equipment</legend>{equipment.map(item => <label key={item.value}><input type="checkbox" checked={draft.equipment.includes(item.value)} disabled={locked} onChange={event => update({ equipment: event.target.checked ? [...draft.equipment, item.value] : draft.equipment.filter(value => value !== item.value) })} />{item.label}</label>)}</fieldset>
           <label className="field-label">Sport · optional<input type="text" maxLength={40} autoComplete="off" placeholder="For example, volleyball" value={sport} disabled={locked} onChange={event => { setSport(event.target.value); setError(''); }} /></label>
           {draft.experience === 'beginner' && draft.daysPerWeek > 3 && <p className="small-note">Start with three strength sessions. Extra selected days are easy movement, so you can build a comfortable routine.</p>}
-          {draft.goal === 'own' ? <p className="small-note">Your next step is an empty workout. Add the exercises you want to track.</p> : <p className="small-note">Your starting plan uses your equipment. Specialized athlete programs are available separately.</p>}
+          {!editing && draft.goal !== 'own' && /volley|voléi|vólei|volly/i.test(sport) ? <>
+            <p className="small-note">Vertical jump, strength and muscle · three gym days plus two practices. Save your starter plan and review the volleyball week before switching.</p>
+            <button type="button" className="btn secondary full" disabled={locked} onClick={() => void finish(false, true)}>Review volleyball programme</button>
+          </> : draft.goal === 'own' ? <p className="small-note">Your next step is an empty workout. Add the exercises you want to track.</p> : <p className="small-note">Your starting plan uses your equipment. Specialized athlete programs are available separately.</p>}
           {editing && <label className="onboarding-apply"><input type="checkbox" checked={applyPlan} onChange={event => setApplyPlan(event.target.checked)} disabled={locked} /><span>Apply a new starting plan<small>{applyPlan ? 'Replaces your weekly plan. Saved workouts and history stay.' : 'Keep my current weekly plan.'}</small></span></label>}
         </div>}
       </div>

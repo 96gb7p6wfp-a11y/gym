@@ -28,6 +28,7 @@ export interface TimedSetControlsProps {
   /** Focus auto-advance must not write into or arm the next unreviewed set. */
   prefill?: boolean;
   /** Called only by deliberate input/timer actions, never automatic effects. */
+  onPreparationDone?: () => void;
   onInteraction?: () => void;
   onSecondsChange: (seconds: number | null) => void;
   onTimer: (exerciseKey: string, options?: TimedSetTimerOptions) => void;
@@ -48,7 +49,7 @@ function clock(seconds: number): string {
  */
 export function TimedSetControls({
   setId, seconds, target, exerciseKey, exerciseName, elapsedMs, runningSince, timerSetId,
-  now, editing, setNumber = 1, label, done = false, prefill = true, onInteraction, onSecondsChange, onTimer,
+  now, editing, setNumber = 1, label, done = false, prefill = true, onPreparationDone, onInteraction, onSecondsChange, onTimer,
 }: TimedSetControlsProps) {
   const inMinutes = /\bmin(?:ute)?s?\b/i.test(target);
   const firstTarget = Number(target.match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(',', '.') ?? 0);
@@ -119,8 +120,9 @@ export function TimedSetControls({
         {clock(countdown ? remaining : elapsedSeconds)}
       </div>
       <p className="timed-set-timer__status" role="status">
-        {complete ? 'Time complete · confirm your set' : running ? (countdown ? 'Keep going' : 'Timer running') : elapsed > 0 ? 'Paused' : countdown ? 'Ready when you are' : 'Ready'}
+        {complete ? onPreparationDone ? 'Time complete' : 'Time complete · confirm your set' : running ? (countdown ? 'Keep going' : 'Timer running') : elapsed > 0 ? 'Paused' : countdown ? 'Ready when you are' : 'Ready'}
       </p>
+      {complete && onPreparationDone && <button type="button" className="btn full" onClick={onPreparationDone}>Mark done</button>}
       <div className="timed-set-timer__actions">
         <button type="button" className="timed-set-timer__toggle" onClick={toggle}
           aria-label={`${running ? 'Pause' : complete ? 'Restart' : elapsed > 0 ? 'Resume' : 'Start'} timer for ${exerciseName}`}>

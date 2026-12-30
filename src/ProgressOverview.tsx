@@ -8,6 +8,7 @@ import { compareTraining } from './training-comparison';
 import { getProgressTakeaway } from './coaching-summary';
 import { getTrendCoordinates } from './progress-chart';
 import { currentReportDate, shiftReportDate, type ReportNutritionRecord, type ReportPlanDay, type ReportSession } from './weekly-report';
+import { CoachNote } from './CoachNote';
 import './progress-overview.css';
 
 interface ProgressOverviewProps {
@@ -115,7 +116,7 @@ export function ProgressOverview({ volleyballBlock = false, sessions, activities
     { metric: 'weight', title: 'Body weight', value: primaryWeight === null ? '—' : `${number(primaryWeight)} kg`,
       note: weight.change30Days !== null ? `${signed(weight.change30Days)} kg in weekly averages` : weightSource },
     { metric: 'strength', title: 'Matched-rep load', value: selectedStrength ? `${number(selectedStrength.latest.value)} ${selectedStrength.unit}` : '—',
-      note: selectedStrength ? `${selectedStrength.name} · ${selectedStrength.recordedDays} recorded days` : 'Log comparable sets on two days' },
+      note: selectedStrength ? `${selectedStrength.name} · ${selectedStrength.recordedDays} recorded ${selectedStrength.recordedDays === 1 ? 'day' : 'days'}` : 'Log comparable sets on two days' },
   ];
 
   return <section className="progress-overview progress-native" aria-label="Progress overview">
@@ -173,6 +174,15 @@ export function ProgressOverview({ volleyballBlock = false, sessions, activities
             ? jumpPoints.length ? 'One test day recorded. Your next test builds the trend.' : jump ? 'Add another test to compare this month.' : 'Record a baseline. Your progress begins with a measured jump.'
             : weight.points.length ? 'Weekly trends need at least 3 check-in days spread across the week.' : 'Your profile weight is a starting point. Log a check-in to begin your trend.'}</p></div>}
       </div>
+      {metric === 'strength' && selectedStrength?.reference && <p className="progress-chart-caption">
+        Training reference · {selectedStrength.reference}<br />The trend above groups comparable sets across days.
+      </p>}
+      {metric === 'strength' && selectedStrength && <details className="strength-explanation">
+        <summary>Why this set?{selectedStrength.equipmentLabel ? ' · ' + selectedStrength.equipmentLabel : ''}</summary>
+        <p>Progress uses the most common rep and effort combination from the latest day{selectedStrength.unit === 'reps' ? ' at a fixed added load' : ''}. It shows the best matching set each day. Unknown effort may be used when an exact match is missing.</p>
+        <p>{selectedStrength.equipmentLabel ? 'Equipment · ' + selectedStrength.equipmentLabel : 'Equipment unlabeled. Add the machine name when logging to keep comparisons separate.'}</p>
+        <ol>{[...selectedStrength.points].reverse().map(point => <li key={point.date}>{point.date} · {number(point.kg)} kg × {point.reps} · {point.rir == null ? 'RIR unknown' : 'RIR ' + point.rir}</li>)}</ol>
+      </details>}
       {metric === 'jump' && activeJump && <p className="progress-jump-context">Latest valid test · {shortDate(activeJump.latest.date)} · Personal best {number(activeJump.best)} cm in this setup<br />{activeJump.conditions || 'Test conditions not recorded; repeat the same setup for useful comparisons.'}{activeJump.previous ? ` · Previous ${number(activeJump.previous.cm)} cm` : ''}</p>}
       {metric === 'weight' && weight.weeklyAverage !== null && <p className="progress-weight-caption">Average of {weight.weeklyDays} {weight.weeklyDays === 1 ? 'check-in day' : 'check-in days'} this week</p>}
       </>}
@@ -211,9 +221,10 @@ export function ProgressOverview({ volleyballBlock = false, sessions, activities
       {weight.weeklyAverage !== null && <div className="progress-consistency" aria-label="Weekly body weight"><span><strong>Weekly body-weight average</strong><small>{weight.weeklyDays} recorded days · single-day changes can be fluid or normal variation</small></span><b>{number(weight.weeklyAverage)} kg</b></div>}
       <div className="progress-consistency" aria-label="Training consistency">
         <span><strong>Gym days recorded</strong><small>{coachPeriodLabel(period)} · {consistency.gymSessions} gym{athleteMode ? ` · ${consistency.volleyballRecords} volleyball records` : ' workouts logged'}</small></span>
-        <b>{consistency.gymDays ? `${consistency.gymDays} days` : '—'}</b>
+        <b>{consistency.gymDays ? `${consistency.gymDays} ${consistency.gymDays === 1 ? 'day' : 'days'}` : '—'}</b>
       </div>
     </div>
+    <CoachNote sessions={sessions} activities={activities} performance={performance} endDate={today}/>
     <div className="progress-overview-links">
       {onViewJourney && <button type="button" onClick={onViewJourney}><span>Training journey</span><ChevronRight size={18} aria-hidden="true" /></button>}
       {viewDetails && <button type="button" onClick={viewDetails}><span>Performance details</span><ChevronRight size={18} aria-hidden="true" /></button>}

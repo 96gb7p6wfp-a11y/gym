@@ -1,3 +1,4 @@
+import { protectedSession, reviewSwap, remainingSwapSets } from './exercise-swap.ts';
 import type { z } from 'zod';
 import {
   DEFAULT_PROFILE, ExerciseSchema, PlanDaySchema, CustomWorkoutSchema, SessionSchema,
@@ -86,6 +87,11 @@ function recordedOnly(exercise: EditableSessionExercise, now: number): EditableS
     ...(Object.hasOwn(exercise, 'timerSetId') ? { timerSetId: null } : {}),
   };
 }
+function keepWarmups(session: EditableSession, original: EditableSessionExercise, done: number) {
+  if (done || !original.rampSets?.length) return session;
+  const row = { key: original.key, name: original.name, rampSets: original.rampSets };
+  return { ...session, archivedWarmups: [...(session.archivedWarmups ?? []), row] };
+}
 function updateExercises(session: EditableSession, exercises: EditableSessionExercise[]): EditableSession {
   return { ...session, exercises: clearOrphanedComplexPairs(exercises) };
 }
@@ -105,21 +111,23 @@ export function removeSessionExercise(session: EditableSession, key: string, now
   const exercises = done > 0
     ? session.exercises.map((exercise, itemIndex) => itemIndex === index ? recordedOnly(original, now) : exercise)
     : session.exercises.filter((_, entryIndex) => entryIndex !== index);
-  return updateExercises(session, unlinkPair(exercises, original));
+  return updateExercises(keepWarmups(session, original, done), unlinkPair(exercises, original));
 }
 export function replaceSessionExercise(session: EditableSession, key: string, replacement: PlanExercise, now = Date.now()): EditableSession {
   const index = findExercise(session, key);
   const original = session.exercises[index];
   const done = original.logs.filter((log) => log.done).length;
-  const remaining = original.logs.length - done;
-  if (remaining === 0) throw new Error('All sets are recorded. Add another exercise instead.');
+  const remaining = remainingSwapSets(original);
+  if (remaining === 0) throw new Error('All sets are recorded or skipped. Add another exercise instead.');
   if (done > 0 && session.exercises.length >= 40) throw new Error('Keep recorded sets. This workout already contains 40 exercises.');
-  const added = createSessionExercise({ ...replacement, sets: Math.min(20, remaining) });
+  const review = reviewSwap(original, replacement, remaining, protectedSession(session));
+  if (review.blocked) throw new Error(review.blocked);
+  const added = createSessionExercise(review.next);
   // Existing sessions may have up to 30 logs after adding sets mid-workout.
-  while (added.logs.length < remaining) added.logs.push(newLog(added));
+  while (added.logs.length < review.count) added.logs.push(newLog(added));
   const exercises = [...session.exercises];
   exercises.splice(index, 1, ...(done > 0 ? [recordedOnly(original, now), added] : [added]));
-  return updateExercises(session, unlinkPair(exercises, original));
+  return updateExercises(keepWarmups(session, original, done), unlinkPair(exercises, original));
 }
 export function moveSessionExercise(session: EditableSession, key: string, toIndex: number): EditableSession {
   const fromIndex = findExercise(session, key);
@@ -182,6 +190,22 @@ function planIndex(plan: PlanDay, key: string) {
 function planWithExercises(plan: PlanDay, exercises: PlanExercise[]): PlanDay {
   return { ...plan, exercises: clearOrphanedComplexPairs(exercises) };
 }
+// Two blocks use the existing set editor and timers. Separate identities
+// prevent last session's top weight from seeding the lighter working sets.
+export function splitWorkingSets(plan: PlanDay, key: string): PlanDay {
+  const index = planIndex(plan, key);
+  const source = plan.exercises[index];
+  if (source.seriesRole || source.sets < 2 || source.mode !== 'weight' || source.superset || source.preparationOnly ||
+      source.measurement || source.quantityUnit || /complex pair/i.test(source.group)) {
+    throw new Error('Choose an unpaired lift with at least two working sets.');
+  }
+  const top = { ...source, sets: 1, seriesRole: 'top' as const };
+  const lower = { ...source, sets: source.sets - 1, defaultKg: undefined, seriesRole: 'back-off' as const };
+  const exercises = plan.exercises.slice();
+  exercises[index] = top;
+  return addPlanExercise({ ...plan, exercises }, lower, key);
+}
+
 export function addPlanExercise(plan: PlanDay, exercise: PlanExercise, afterKey?: string): PlanDay {
   if (plan.exercises.length >= 40) throw new Error('A workout can contain up to 40 exercises.');
   const parsed = ExerciseSchema.parse(exercise);
@@ -197,7 +221,7 @@ export function removePlanExercise(plan: PlanDay, key: string): PlanDay {
 }
 export function replacePlanExercise(plan: PlanDay, key: string, replacement: PlanExercise): PlanDay {
   const index = planIndex(plan, key);
-  const parsed = ExerciseSchema.parse(replacement);
+  const parsed = ExerciseSchema.parse(reviewSwap(plan.exercises[index], replacement).next);
   const exercises = [...plan.exercises];
   exercises[index] = { ...copy(parsed), key: uniqueKey(parsed), exerciseId: parsed.exerciseId ?? parsed.key };
   return planWithExercises(plan, exercises);

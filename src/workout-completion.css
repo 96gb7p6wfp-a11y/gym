@@ -56,3 +56,5 @@
  .workout-completion__result { padding:14px; }
  .workout-completion__result .workout-completion__heading { flex-wrap:wrap; }
 }
+.set-details .history-form-check { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.set-details .history-form-check input { width: 20px; height: 20px; accent-color: var(--accent); }

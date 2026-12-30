@@ -42,15 +42,15 @@ test('small phone preview selects V12 then restores the previous block and histo
   const before = await seed(page,'2026-11-18',false);
   await page.getByRole('tab',{name:'You'}).click();
   await button(page,'Training plan').click();
-  const switchPlan = button(page,'Switch to V12 Elite Athletic');
+  const switchPlan = button(page,'Review volleyball strength & jump plan');
   await expect(switchPlan).toBeInViewport();
   expect(await switchPlan.evaluate(el => el.scrollWidth <= el.clientWidth && el.clientHeight >= 44)).toBe(true);
   await switchPlan.click();
-  const dialog = page.getByRole('dialog',{ name:'V12 Elite Athletic' });
+  const dialog = page.getByRole('dialog',{ name:'Volleyball strength & jump' });
   await dialog.getByText('Wednesday',{exact:true}).click();
   await expect(dialog.getByText('Low Box Jump',{exact:true})).toBeVisible();
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-  await button(page,'Apply V12 programme').click();
+  await button(page,'Apply volleyball programme').click();
   await expect.poll(async () => (await read(page)).profile.masterProgram.eliteV12).toBe(true);
   await expect(switchPlan).toHaveCount(0);
   await expect(page.getByLabel('Active training plan')).toContainText('Plan · V12');
@@ -85,7 +85,8 @@ test('adaptive Wednesday flows through warm-up, set completion, rest, manual cha
   await expect(coach).toContainText('3 sets × 4–6 reps');
   await expect(coach).toContainText('RIR 2');
   await expect(coach).toContainText('Rest 180 s');
-  await expect(coach).toContainText('60 kg × 6 · +2.5 kg');
+  await expect(coach).toContainText('60 kg × 6 · RIR 2');
+  await expect(coach).toContainText('+2.5 kg · -2 reps');
   await expect(coach).toContainText('Two full sessions');
   await page.screenshot({path:info.outputPath('elite-workout.png'),scale:'css'});
   await button(page,'0 reps in reserve').click();

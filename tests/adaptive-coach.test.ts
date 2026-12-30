@@ -97,6 +97,12 @@ test('fatigue changes the executable dose once and hard sport protects Sunday', 
   const sunday = profile.plan[6];
   assert.equal(v10Readiness(sunday,'yellow').kind,'recovery');
   assert.equal(v10RecoveryAdvice('2026-11-22', sunday, [], [{ date:'2026-11-20', status:'completed', trainingExposure:{ sessionRpe:9 } }], [])?.caution, true);
+  const sport = v10RecoveryAdvice('2026-11-22',sunday,[],[
+    {date:'2026-11-20',status:'completed',trainingExposure:{sport:'volleyball',contactSource:'recorded',hardJumpContacts:32,sessionRpe:9}},
+    {date:'2026-11-21',status:'completed',trainingExposure:{sport:'pe',contactSource:'estimate',hardJumpContacts:22}},
+  ],[]);
+  assert.match(sport!.detail,/32 recorded hard jumps/);
+  assert.ok(sport?.skipExtras);
   assert.ok(adaptStrengthDose(profile.plan[0], false, true).exercises.length < profile.plan[0].exercises.length);
 });
 
@@ -166,4 +172,15 @@ test('a same-day override followed by an easy set never jumps back to an older, 
   session = coachSession(session, history);
   Object.assign(hack(session).logs[1], { done: true, rir: 2 });
   assert.equal(hack(coachSession(session, history)).logs[2].kg, 55);
+});
+
+test('editing the last weight on a lighter session cannot erase a lower comparison for the next set', () => {
+  const prior = past('2026-11-11', 57.5, 4, 3);
+  hack(prior).logs[1].kg = 55;
+  const session = start([prior], 'lighter');
+  const first = hack(session).logs[0];
+  Object.assign(first, markSetInput(first, { kg: 55, reps: 4, done: true, rir: 3 }));
+  assert.equal(hack(coachSession(session, [prior])).logs[1].kg, 52.5);
+  first.kg = 45;
+  assert.equal(hack(coachSession(session, [prior])).logs[1].kg, 45);
 });

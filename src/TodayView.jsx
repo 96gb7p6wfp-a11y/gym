@@ -5,6 +5,7 @@ import { dateKey, addDays, sessionDuration, sumNutrients } from './domain';
 import { getSessionPurpose } from './training-purpose';
 import { getTodayConsistency, getTodayProgress } from './today-progress';
 import { currentReportDate, reportWeekStart } from './weekly-report';
+import { courtAt } from './athlete-calendar';
 import { workoutTitle } from './presentation';
 import { useWideLayout } from './useAdaptiveLayout';
 import './today.css';
@@ -16,16 +17,18 @@ const WorkoutPreview = lazy(() => import('./WorkoutPreview').then(module => ({ d
 /** Today's session, real progress, recorded consistency and one useful next step. */
 export function TodayView({ date, plan, session, otherSession, completed, activities, nutrition, now = Date.now(),
   sessions = [], weeklyPlan = [], performance, bodyWeight, today = currentReportDate(), athleteMode = true,
-  volleyballSchedule, onStart, onPreview, onTrain, onBrowseTrain, onViewLog, onNutrition, onPlan, onActivity, previous = () => undefined,
-  onProgress, disabled, programLabel, blockComplete = false, programOffer, onReviewProgram, scheduledEvents = [], prescription, referencePlan, referencePrescription, readinessFeeling }) {
+  calendar, volleyballSchedule, onStart, onPreview, onTrain, onBrowseTrain, onViewLog, onNutrition, onPlan, onActivity, previous = () => undefined,
+  onProgress, disabled, programLabel, blockComplete = false, programOffer, onReviewProgram, scheduledEvents = [], prescription, onResetPreparation, readinessFeeling }) {
   const day = new Date(`${date}T12:00:00`);
   const wideLayout = useWideLayout();
   const active = session?.status === 'active';
   const unscheduled = !active && !completed && plan.exercises.filter(exercise => !exercise.optionalWork).length === 0 && plan.kind !== 'recovery';
   const coach = ['9', '10'].includes(plan.programRevision);
-  const shownPlan = active ? session : completed ?? referencePlan ?? plan;
+  const shownPlan = active ? session : completed ?? plan;
   const adjusted = coach && !active && !completed && prescription?.changes.length > 0;
-  const title = workoutTitle(shownPlan);
+  const title = workoutTitle(shownPlan).replace(/^Short · (?:Modified — )?/, '');
+  const duration = shownPlan.durationRange?.startsWith('About ') && onResetPreparation
+    ? shownPlan.durationRange : prescription?.duration ?? shownPlan.durationRange ?? `${shownPlan.minutes} min`;
   const sessionLabel = active ? 'Session in progress' : completed ? 'Workout recorded'
     : shownPlan.programSessionId === 'v9-match-primer' ? 'Pre-match primer'
     : ['9', '10'].includes(shownPlan.programRevision) && /^modified/i.test(shownPlan.name) ? 'Modified session'
@@ -48,14 +51,19 @@ export function TodayView({ date, plan, session, otherSession, completed, activi
     ? shownPlan.exercises.reduce((count, exercise) => count + exercise.logs.filter(log => log.done).length, 0) : 0;
   const plannedSetCount = active ? session.exercises.reduce((count, exercise) => count + exercise.logs.length, 0) : 0;
   const completedMinutes = completed ? Math.round(sessionDuration(completed) / 60000) : 0;
-  let nextVolleyball;
+  let nextVolleyball, nextTime;
+  const court = courtAt(calendar, date, volleyballSchedule) ?? volleyballSchedule;
   const berlinTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
   for (let offset = 0; offset <= 7; offset++) {
     const next = addDays(day, offset);
     const coveredByToday = offset === 0 && shownPlan.kind === 'sport' && /volleyball/i.test(shownPlan.name)
-      && !/match/i.test(shownPlan.name);
-    if (athleteMode && !coveredByToday && volleyballSchedule.days.includes((next.getDay() + 6) % 7)
-      && (offset > 0 || berlinTime < volleyballSchedule.endTime)) { nextVolleyball = next; break; }
+      && (calendar || !/match/i.test(shownPlan.name));
+    const slot = courtAt(calendar, dateKey(next), volleyballSchedule);
+    if (athleteMode && !coveredByToday && slot && (offset > 0 || berlinTime < slot.endTime)) {
+      nextVolleyball = next;
+      nextTime = slot.match ? 'Match · ' + slot.startTime : slot.startTime + '–' + slot.endTime;
+      break;
+    }
   }
   const weekLabel = cadence.weekStart === reportWeekStart(today) ? 'This week'
     : `Week of ${new Date(`${cadence.weekStart}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
@@ -64,14 +72,16 @@ export function TodayView({ date, plan, session, otherSession, completed, activi
   const action = otherSession || active ? onTrain : completed ? () => onViewLog(completed) : blockComplete ? onPlan : unscheduled ? onTrain : logSport ? onActivity : onStart;
   const actionLabel = otherSession ? `Resume ${new Date(`${otherSession.date}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} workout` : active ? 'Continue workout' : completed ? 'View workout'
     : blockComplete ? 'Plan next block' : unscheduled ? 'Choose workout'
-      : logSport ? 'Log activity' : adjusted ? 'Start adjusted workout' : plan.kind === 'recovery' ? 'Start recovery' : 'Start workout';
+      : logSport ? 'Log activity' : onResetPreparation ? 'Resume warm-up' : adjusted ? 'Start adjusted workout' : plan.kind === 'recovery' ? 'Start recovery' : 'Start workout';
+  const highlights = coach && !active && !completed ? scheduledEvents.filter(event =>
+    /Exam week|Match within|Practice cancelled|Missed gym|School PE|Study day/.test(event.name)) : [];
   const sessionMeta = active && shownPlan.kind === 'recovery' && !plannedSetCount ? 'Gentle mobility · follow your stretch checklist'
     : active && shownPlan.kind === 'sport' ? 'On court · reflect after training'
     : active ? `${setCount} / ${plannedSetCount} sets complete`
     : completed ? `${completedMinutes} min · ${completed.kind === 'recovery' ? 'recovery recorded' : completed.kind === 'sport' ? 'training recorded' : `${setCount} completed sets`}`
       : shownPlan.kind === 'sport' ? /match/i.test(shownPlan.name) ? `Match · ${shownPlan.startTime ?? 'time not set'} · log actual duration`
-        : `${volleyballSchedule.startTime}–${volleyballSchedule.endTime}${coach ? '' : ' · Berlin time'}`
-        : `${referencePrescription?.duration ?? prescription?.duration ?? shownPlan.durationRange ?? `${shownPlan.minutes} min`}${shownPlan.kind === 'recovery' ? ' · mobility & stretching' : ` · ${shownPlan.exercises.filter(exercise => !exercise.optionalWork).length} exercises`}${['9', '10'].includes(shownPlan.programRevision) && shownPlan.kind === 'strength' ? ` · ${shownPlan.exercises.filter(exercise => !exercise.optionalWork).reduce((sum, exercise) => sum + exercise.sets, 0)} planned sets` : ''}`;
+        : `${court.startTime}–${court.endTime}${coach ? '' : ' · Berlin time'}`
+        : `${duration}${shownPlan.kind === 'recovery' ? ' · mobility & stretching' : ` · ${shownPlan.exercises.filter(exercise => !exercise.optionalWork).length} ${shownPlan.exercises.filter(exercise => !exercise.optionalWork).length === 1 ? 'exercise' : 'exercises'}`}${['9', '10'].includes(shownPlan.programRevision) && shownPlan.kind === 'strength' ? ` · ${shownPlan.exercises.filter(exercise => !exercise.optionalWork).reduce((sum, exercise) => sum + exercise.sets, 0)} planned sets` : ''}`;
   const remainingCalories = targets?.calories == null ? null : Math.max(0, Math.round(targets.calories - totals.calories));
   const fuelDetail = remainingCalories === null ? 'Meals & daily targets'
     : `${remainingCalories.toLocaleString('en-GB')} kcal remaining · ${Math.round(totals.protein)}${targets.protein ? ` / ${Math.round(targets.protein)}` : ''} g protein`;
@@ -83,7 +93,7 @@ export function TodayView({ date, plan, session, otherSession, completed, activi
       <div className="day-cover__edition">
         <SessionMarker kind={shownPlan.kind} complete={!!completed} />
         <p className="day-context" aria-label="Session type">{sessionLabel}</p>
-        {prescription && !completed && <span className="day-cover__effort" aria-label="Planned effort">{!active && coach ? referencePrescription?.label ?? prescription.label : prescription.label}</span>}
+        {prescription && !completed && <span className="day-cover__effort" aria-label="Planned effort">{onResetPreparation ? 'Prepared' : prescription.label}</span>}
         <button type="button" className="icon-button" aria-label="Choose training day" onClick={onBrowseTrain ?? onTrain}><CalendarDays size={19} aria-hidden="true" /></button>
       </div>
       <h2 key={`${date}-${title}`} className={`day-cover__title${title.length > 30 ? ' day-cover__title--long' : ''}`}>{title}</h2>
@@ -95,15 +105,18 @@ export function TodayView({ date, plan, session, otherSession, completed, activi
       <div className="day-cover__plan-row"><p className="day-cover__prescription">{sessionMeta}</p>
 
       </div>
-      {adjusted && <button type="button" className="coach-today-adjustment" onClick={onPreview}><span>{adjustment?.title ?? 'Adjusted recommendation'} · {prescription.workingSets} sets</span><ChevronRight size={15} aria-hidden="true" /></button>}
+      {highlights.length > 0 && <div className="calendar-highlights">{highlights.map(event =>
+        <p key={event.name}><strong>{event.name}</strong> · {event.detail}</p>)}</div>}
+      {onResetPreparation && !completed && <button className="coach-today-adjustment" type="button" onClick={onResetPreparation}>Warm-up saved · Reset preparation</button>}
+      {adjusted && !onResetPreparation && <button type="button" className="coach-today-adjustment" onClick={onPreview}><span>{adjustment?.title ?? 'Adjusted recommendation'} · Compare changes</span><ChevronRight size={15} aria-hidden="true" /></button>}
       {active && plannedSetCount > 0 && <div className="day-cover__track" role="progressbar" aria-label="Current workout" aria-valuemin={0} aria-valuemax={plannedSetCount} aria-valuenow={setCount}><span style={{ width: `${plannedSetCount ? setCount / plannedSetCount * 100 : 0}%` }} /></div>}
       <div className="day-cover__actions">
         <button className="btn day-cover__start" disabled={disabled} onClick={action}>{actionLabel}<ArrowRight size={20} aria-hidden="true" /></button>
-        {!active && !completed && <button type="button" className="day-cover__preview" disabled={disabled} onClick={onPreview}>{logSport ? 'View session' : 'View workout'}<ChevronRight size={14} aria-hidden="true" /></button>}
+        {!active && !completed && <button type="button" className="day-cover__preview" disabled={disabled} onClick={onPreview}>{logSport ? 'View session' : onResetPreparation ? 'Review' : 'View workout'}<ChevronRight size={14} aria-hidden="true" /></button>}
       </div>
     </section>
     {wideLayout && shownPlan.exercises.length > 0 && <section className="today-exercise-preview" aria-label="Today’s exercise list">
-      <header><h2>Today’s exercises</h2><p>{active || completed ? 'Saved session' : adjusted ? 'Full plan reference · review the adjusted recommendation before starting' : 'Full plan reference'}</p></header>
+      <header><h2>Today’s exercises</h2><p>{active || completed ? 'Saved session' : adjusted ? 'Adjusted for today' : 'Today’s prescription'}</p></header>
       <Suspense fallback={<p className="small-note" role="status">Loading exercises…</p>}><WorkoutPreview exercises={shownPlan.exercises} previous={previous} /></Suspense>
     </section>}
     </div><div className="today-secondary">
@@ -117,6 +130,7 @@ export function TodayView({ date, plan, session, otherSession, completed, activi
             <span className="today-progress__description"><span className="today-progress__label">{metric.label}</span><strong>{metric.name}</strong></span>
             <span className="today-progress__value">{metric.value}<small>{metric.unit}</small></span>
             <span className="today-progress__detail">{metric.detail}</span>
+            {metric.reference && <span className="today-progress__comparison">{metric.reference}</span>}
             {metric.comparison && <span className="today-progress__comparison">{metric.comparison}</span>}
           </span>)}
         </span> : <span id="today-progress-summary" className="today-progress__empty"><strong>A clear baseline comes first.</strong><span>Log working sets or a measured test. Your results will appear here.</span></span>}
@@ -137,7 +151,7 @@ export function TodayView({ date, plan, session, otherSession, completed, activi
     </section>
 
     <section className="today-insight" aria-label="Today’s coaching insight">
-      <h2><ArrowRight size={17} aria-hidden="true" /> Next focus</h2><p>{progress.insight}</p>
+      <h2><ArrowRight size={17} aria-hidden="true" /> Next focus</h2><p>{shownPlan.kind === 'recovery' ? 'Keep today easy. Gentle mobility is optional. Rest if you are tired or sore.' : progress.insight}</p>
     </section>
     </div></div>
 
@@ -145,12 +159,12 @@ export function TodayView({ date, plan, session, otherSession, completed, activi
       <button type="button" onClick={onNutrition} aria-label="View today’s nutrition"><span>Fuel<small>{fuelDetail}</small></span><ChevronRight size={16} /></button>
       <button type="button" onClick={onPlan}>Weekly plan<ChevronRight size={16} /></button>
       <button type="button" onClick={onActivity}>Add activity<Plus size={16} /></button>
-      {nextVolleyball && <p>Next on court · {dateKey(nextVolleyball) === date ? 'Today' : nextVolleyball.toLocaleDateString('en-GB', { weekday: 'short' })} · {volleyballSchedule.startTime}–{volleyballSchedule.endTime}</p>}
-      {scheduledEvents.map(event => <p key={event.name}>{event.name} · {event.detail}</p>)}
+      {nextVolleyball && <p>Next on court · {dateKey(nextVolleyball) === date ? 'Today' : nextVolleyball.toLocaleDateString('en-GB', { weekday: 'short' })} · {nextTime}</p>}
+      {scheduledEvents.filter(event => !highlights.includes(event)).map(event => <p key={event.name}>{event.name} · {event.detail}</p>)}
     </div></details> : <div className="day-agenda">
       {nextVolleyball && <section className="day-next" aria-label="Next training event">
         <p className="day-caption">Next on court</p>
-        <div><strong>Volleyball</strong><span>{dateKey(nextVolleyball) === date ? 'Today' : nextVolleyball.toLocaleDateString('en-GB', { weekday: 'short' })} · {volleyballSchedule.startTime}–{volleyballSchedule.endTime}</span></div>
+        <div><strong>Volleyball</strong><span>{dateKey(nextVolleyball) === date ? 'Today' : nextVolleyball.toLocaleDateString('en-GB', { weekday: 'short' })} · {nextTime}</span></div>
       </section>}
       {scheduledEvents.length > 0 && <section className="day-scheduled" aria-label="Also planned">
         <p className="day-caption">Also today</p>

@@ -146,7 +146,7 @@ export function coachSession(session: ReportSession, sessions: readonly ReportSe
           } else {
             const changed = last.inputSources?.kg === 'manual' || last.coach && ['hard', 'last', 'easy'].includes(last.coach.reason);
             if (changed || kg == null || !old || last.coach?.reason === 'baseline') {
-              kg = changed && last.inputSources?.kg !== 'manual' && kg != null && actual != null ? Math.min(kg, actual) : actual;
+              kg = (reason === 'lighter' || changed && last.inputSources?.kg !== 'manual') && kg != null && actual != null ? Math.min(kg, actual) : actual;
               reps = Math.max(low, Math.min(high, last.reps)); reason = 'last';
             }
             if (last.rir != null && last.rir < rir) {

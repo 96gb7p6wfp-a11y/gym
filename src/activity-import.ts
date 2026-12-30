@@ -1,3 +1,4 @@
+import { csvRows } from './csv.ts';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { ExtraActivitySchema } from './activities.ts';
 import type { ActivityRecord, ExtraActivity } from './activities.ts';
@@ -353,44 +354,6 @@ function parseTcx(document: XmlNode, bodyWeightKg: number, fileName: string): Im
   });
 }
 
-/** RFC 4180 fields, including escaped quotes, commas and newlines inside quoted fields. */
-function csvRows(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let value = '';
-  let quoted = false;
-  let afterQuote = false;
-  const pushField = () => { row.push(value); value = ''; afterQuote = false; };
-  const pushRow = () => {
-    pushField();
-    if (row.some(field => field.trim())) rows.push(row);
-    row = [];
-    if (rows.length > MAX_RECORDS + 1) throw new Error('Import no more than 1,000 activities at a time.');
-  };
-  for (let index = 0; index < text.length; index++) {
-    const character = text[index];
-    if (quoted) {
-      if (character === '"') {
-        if (text[index + 1] === '"') { value += '"'; index++; }
-        else { quoted = false; afterQuote = true; }
-      } else value += character;
-    } else if (character === ',') pushField();
-    else if (character === '\n' || character === '\r') {
-      if (character === '\r' && text[index + 1] === '\n') index++;
-      pushRow();
-    } else if (character === '"') {
-      if (value.length || afterQuote) throw new Error(`Malformed CSV quoting near row ${rows.length + 1}.`);
-      quoted = true;
-    } else {
-      if (afterQuote && character.trim()) throw new Error(`Unexpected text after a quoted CSV field near row ${rows.length + 1}.`);
-      if (!afterQuote) value += character;
-    }
-    if (row.length > 256) throw new Error('CSV contains too many columns.');
-  }
-  if (quoted) throw new Error('CSV contains an unfinished quoted field.');
-  if (value.length || row.length || afterQuote) pushRow();
-  return rows;
-}
 function normalizeHeader(value: string): string { return value.toLowerCase().replace(/[^a-z0-9]/g, ''); }
 function durationValue(value: string, numericUnit: 'seconds' | 'minutes'): number | undefined {
   const numericDuration = numeric(value);
@@ -401,7 +364,10 @@ function durationValue(value: string, numericUnit: 'seconds' | 'minutes'): numbe
 }
 
 function parseCsv(text: string, bodyWeightKg: number, fileName: string): ImportCandidate[] {
-  const rows = csvRows(text.replace(/^\uFEFF/, ''));
+  if (/(?:set[ _]?(?:order|index))/i.test(text.split(/[\r\n]/, 1)[0]) && /exercise[ _]?(?:title|name)/i.test(text.split(/[\r\n]/, 1)[0])) {
+    throw new Error('This looks like a lifting log. Open “Import lifts from Strong or Hevy” above to review sets and units.');
+  }
+  const rows = csvRows(text.replace(/^\uFEFF/, ''), MAX_RECORDS);
   if (rows.length < 2) throw new Error('CSV needs a header and at least one activity.');
   const headers = rows[0].map(normalizeHeader);
   const find = (...aliases: string[]) => {

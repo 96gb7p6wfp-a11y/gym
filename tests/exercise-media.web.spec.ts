@@ -50,7 +50,7 @@ for (const [width, height, theme] of [[390, 844, 'dark'], [820, 1180, 'light'], 
     await expect(detail).toContainText('example apparatus');
     await expect(detail.getByRole('link', { name: 'Source', exact: true }).first()).toHaveAttribute('href', /github\.com\/everkinetic\/data\/blob\/446bb9a/);
     const google = detail.getByRole('link', { name: 'Search Google', exact: true });
-    const youtube = detail.getByRole('link', { name: 'YouTube Demonstration', exact: true });
+    const youtube = detail.getByRole('link', { name: 'Search YouTube · unreviewed', exact: true });
     expect(new URL((await google.getAttribute('href'))!).searchParams.get('q')).toBe('Leg Extension correct form demonstration');
     await expect(youtube).toHaveAttribute('href', 'https://www.youtube.com/results?search_query=Leg%20Extension%20exercise%20technique');
     for (const link of [google, youtube]) { await expect(link).toHaveAttribute('target', '_blank'); await expect(link).toHaveAttribute('rel', 'noopener noreferrer'); }
@@ -85,7 +85,7 @@ test('wide library filters and canonical Google queries keep slams, forward thro
     const pane = sheet.getByRole('complementary', { name: 'Exercise detail workspace', exact: true });
     const query = new URL((await pane.getByRole('link', { name: 'Search Google', exact: true }).getAttribute('href'))!).searchParams.get('q')!.toLowerCase();
     expect(query).toContain(include); expect(query).not.toContain(exclude);
-    await expect(pane.getByRole('link', { name: 'YouTube Demonstration', exact: true })).toBeVisible();
+    await expect(pane.getByRole('link', { name: 'Search YouTube · unreviewed', exact: true })).toBeVisible();
     if (name === 'Chest-Supported Row') await expect(pane.locator('img')).toHaveCount(0);
   }
   await sheet.getByRole('searchbox', { name: 'Search exercises', exact: true }).fill('');
@@ -127,7 +127,7 @@ test.describe('optional image failure', () => {
     await expect(detail.locator('img:visible')).toHaveCount(0);
     await expect(detail.getByRole('heading', { name: 'Equipment', exact: true })).toBeVisible();
     await expect(detail.getByRole('link', { name: 'Search Google', exact: true })).toBeVisible();
-    await expect(detail.getByRole('link', { name: 'YouTube Demonstration', exact: true })).toBeVisible();
+    await expect(detail.getByRole('link', { name: 'Search YouTube · unreviewed', exact: true })).toBeVisible();
     await sheet.getByRole('searchbox', { name: 'Search exercises', exact: true }).fill('Romanian Deadlift');
     await sheet.getByRole('button', { name: 'View Romanian Deadlift', exact: true }).click();
     await expect(detail.locator('img')).toHaveCount(0);

@@ -29,7 +29,7 @@ export function WorkoutPrescriptionSummary({ prescription, onReviewProgram, onRe
       {guidanceAction}
     </div>)}
     <details className="workout-prescription__details">
-      <summary><span>Workout details<small>{prescription.label} · {prescription.workingSets} working sets</small></span><ChevronRight size={17} aria-hidden="true" /></summary>
+      <summary><span>Workout details<small>{prescription.label} · {prescription.label === 'Recovery' && !prescription.workingSets ? prescription.duration : `${prescription.workingSets} working ${prescription.workingSets === 1 ? 'set' : 'sets'}`}</small></span><ChevronRight size={17} aria-hidden="true" /></summary>
       <dl className="workout-prescription__facts">
         <div><dt>Objective</dt><dd>{prescription.objective}</dd></div>
         <div><dt>Effort</dt><dd>{prescription.intensity}</dd></div>
@@ -37,7 +37,7 @@ export function WorkoutPrescriptionSummary({ prescription, onReviewProgram, onRe
         <div><dt>Progression</dt><dd>{prescription.progression}</dd></div>
         <div><dt>Plan source</dt><dd>{prescription.sourceLabel}</dd></div>
       </dl>
-      <p className="workout-prescription__scope">{prescription.mandatoryExercises} planned exercises{prescription.optionalExercises ? ` · ${prescription.optionalExercises} optional. Optional work is a choice, not missed training to make up.` : '.'}</p>
+      {(prescription.mandatoryExercises > 0 || prescription.optionalExercises > 0) && <p className="workout-prescription__scope">{prescription.mandatoryExercises} planned {prescription.mandatoryExercises === 1 ? 'exercise' : 'exercises'}{prescription.optionalExercises ? ` · ${prescription.optionalExercises} optional. Optional work is a choice, not missed training to make up.` : '.'}</p>}
       {otherReasons.length > 0 && <div className="workout-prescription__reasons" role="group" aria-label="Workout adjustments">
         {otherReasons.map(reason => <div key={reason.code}><h4>{reason.title}</h4><p>{reason.detail}</p></div>)}
       </div>}

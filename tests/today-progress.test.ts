@@ -32,7 +32,7 @@ test('Today highlights matched exercise, reps, equipment and recorded effort wit
   const result = getTodayProgress({ sessions, today: TODAY });
   assert.equal(result.metrics.length, 1);
   assert.deepEqual(result.metrics[0], { id: 'strength', label: 'Strength', name: 'Hack Squat', value: '+5', unit: 'kg',
-    detail: 'at the same 6 reps · RIR 2', date: '2026-11-09', positive: true, comparison: '70 → 75 kg · QA Machine A' });
+    reference: 'Set 1 · 2026-11-09 · 75 kg × 6 · RIR 2', detail: 'at the same 6 reps · RIR 2', date: '2026-11-09', positive: true, comparison: '70 → 75 kg · QA Machine A' });
   assert.match(result.insight, /logged \+5 kg.*same 6 reps and RIR/);
   assert.equal(result.metrics.some(metric => metric.id === 'weight'), false);
 });

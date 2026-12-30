@@ -162,7 +162,7 @@ test('changing machines replaces generated loads only and respects manual entrie
   const index = new PreviousPerformanceIndex([a, b]);
   const updated = changeDraftEquipment(exercise, 'B', (target, i) => index.find(target, DATE, current.id, i));
   assert.deepEqual(updated.logs.map(log => log.kg), [45, 22.75, null]);
-  const unknown = changeDraftEquipment(updated, 'C', (target, i) => index.find(target, DATE, current.id, i));
+  const unknown = changeDraftEquipment({...updated,defaultKg:85}, 'C', (target, i) => index.find(target, DATE, current.id, i));
   assert.deepEqual(unknown.logs.map(log => log.kg), [null, 22.75, null]);
   assert.deepEqual(exercise.logs.map(log => log.kg), [60, 22.75, null]);
 });
